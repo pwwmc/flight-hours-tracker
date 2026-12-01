@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   var R = window.FHRules;
+  var APP_VERSION = '1.2 (reports)';
   var HOUR = 3600000, DAY = 24 * HOUR;
   var view = document.getElementById('view');
   var state = null;
@@ -307,6 +308,7 @@
       (ui.importPreview ? importPreviewHtml() : '') +
       (ui.exportText ? '<details><summary>Backup text (if the download did not start, copy this into a file)</summary><textarea readonly>' + esc(ui.exportText) + '</textarea></details>' : '') + '</div>';
     h += '<div class="panel"><h3>Reset</h3><div class="row"><button class="ghost" data-act="sample">Load sample data</button><button class="danger" data-act="erase">Erase all data</button></div></div>';
+    h += '<p class="muted" style="font-size:14px">App version ' + APP_VERSION + '.</p>';
     h += '<p class="muted" style="font-size:14px">Planning aid only. The official flight records and AFMAN 11-202 guidance govern.</p>';
     return h;
   }
@@ -659,6 +661,17 @@
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* optional */ }
   });
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !window.FHT_PREVIEW) {
-    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+        reg.update();
+        document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') reg.update(); });
+      }).catch(function () {});
+    });
+    // When a new version takes over, reload once so the new screens appear.
+    var hadController = !!navigator.serviceWorker.controller, reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (hadController && !reloaded) { reloaded = true; window.location.reload(); }
+      hadController = true;
+    });
   }
 })();

@@ -18,7 +18,7 @@ Offline phone app (PWA) for tracking crew flying hours against 7/30/90-day limit
 3. Open the URL on the phone, then Share > Add to Home Screen (iPhone, Safari) or menu > Install app (Android, Chrome).
 
 ## Updating
-Edit files on GitHub, change `VERSION` in `sw.js`, commit. Phones pick up the change the next time the app is opened online (sometimes on the second open).
+Edit files on GitHub, change `VERSION` in `sw.js` and `APP_VERSION` in `app.js`, commit. Phones fetch the new version when the app is opened online and reload into it automatically. Settings shows the app version.
 
 ## Data
 Stored only in the phone's browser storage. Export a JSON backup regularly (Settings > Backup). Clearing browser data or deleting the home-screen app erases it.
