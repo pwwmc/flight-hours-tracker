@@ -519,7 +519,7 @@
     render();
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* optional */ }
   });
-  if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.FHT_PREVIEW) {
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !window.FHT_PREVIEW) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
   }
 })();
