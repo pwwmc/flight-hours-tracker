@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flight Hours Tracker - Tests</title>
+<style>body{font:15px/1.4 system-ui,sans-serif;margin:16px;max-width:900px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ccc;padding:6px;text-align:left;vertical-align:top}.p{color:#1d7a3a;font-weight:700}.f{color:#d31d12;font-weight:700}code{font-size:13px}</style>
+</head><body>
+<h1>Calculation tests</h1><p id="sum"></p>
+<table><thead><tr><th>Result</th><th>Check</th><th>Got</th><th>Expected</th></tr></thead><tbody id="rows"></tbody></table>
+<script src="rules.js"></script><script src="tests.js"></script>
+<script>
+var r = window.FHTestResults, ok = r.filter(function (t) { return t.pass; }).length;
+document.getElementById('sum').textContent = ok + ' of ' + r.length + ' checks pass.';
+document.getElementById('rows').innerHTML = r.map(function (t) {
+  function c(v) { return '<code>' + JSON.stringify(v).replace(/</g, '&lt;') + '</code>'; }
+  return '<tr><td class="' + (t.pass ? 'p">PASS' : 'f">FAIL') + '</td><td>' + t.name.replace(/</g, '&lt;') + '</td><td>' + c(t.actual) + '</td><td>' + c(t.expected) + '</td></tr>';
+}).join('');
+</script></body></html>

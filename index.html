@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flight Hours Tracker</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="theme-color" content="#16191c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+/* VOICE work: a cockpit-style status tool used on the flight line
+   IDEA an aircraft caution panel: green/amber/red readouts per crew member
+   PICTURE crew cards with three limit gauges (7/30/90) filling toward the max
+   COLOUR steel panel, black ink, white panels, alarm red, amber caution, green ok
+   TYPE system UI sans, tabular numerals
+   LAYOUT one column on phone with bottom tab bar; two-column cards from 720px */
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#ffffff,#22272b);--ink:light-dark(#0d0f11,#eef1f3);--muted:light-dark(#4a535b,#a3adb5);--line:light-dark(#b9c2c9,#39424a);--red:light-dark(#d31d12,#ff4a3d);--amber:light-dark(#b86e00,#ffb020);--green:light-dark(#1d7a3a,#3ccf6a);--accent:light-dark(#0d0f11,#eef1f3);--track:light-dark(#e6eaed,#2d3439)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+header{background:#16191c;color:#eef1f3;padding:calc(env(safe-area-inset-top,0px) + 14px) max(5vw,16px,env(safe-area-inset-right,0px)) 14px max(5vw,16px,env(safe-area-inset-left,0px));display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{font-size:20px;margin:0;letter-spacing:-.01em}
+.clock{font-variant-numeric:tabular-nums;text-align:right;font-size:14px;line-height:1.3}
+.clock b{font-size:18px}
+main{padding:16px max(5vw,16px,env(safe-area-inset-right,0px)) 24px max(5vw,16px,env(safe-area-inset-left,0px));max-width:1100px;margin:0 auto}
+h2{font-size:28px;line-height:1.1;letter-spacing:-.02em;margin:8px 0 4px}
+h3{font-size:18px;margin:0 0 8px}
+.sub{color:var(--muted);margin:0 0 16px;font-size:15px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.grid{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:720px){.grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.crew-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px}
+.crew-head h3{margin:0;font-size:20px}
+.badge{font-size:13px;font-weight:700;padding:3px 9px;border-radius:99px;color:#fff;white-space:nowrap}
+.ok{background:var(--green)}.warn{background:var(--amber)}.over{background:var(--red)}
+.gauge>span:first-child{white-space:nowrap;width:3.6em}
+.gauge{display:grid;grid-template-columns:max-content minmax(0,1fr) auto;gap:10px;align-items:center;margin:7px 0;font-size:14px}
+.bar{position:relative;height:14px;background:var(--track);border-radius:3px;overflow:hidden}
+.bar i{position:absolute;inset:0 auto 0 0;border-radius:3px}
+.bar u{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);opacity:.45}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.num small{color:var(--muted)}
+.banner{border-left:5px solid var(--amber);background:var(--panel);padding:12px 14px;border-radius:6px;margin-bottom:14px;font-size:15px}
+.banner.red{border-color:var(--red)}
+label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:9px 10px;min-height:44px}
+input[type=number]{width:6.5em}
+input[type=file]{width:100%;font-size:14px}
+td input:not([type=checkbox]){width:100%;max-width:12em}
+.row>div[style]{flex:1 1 10em!important}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.row>div{display:flex;flex-direction:column}
+button{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}
+button.danger{background:transparent;color:var(--red);border-color:var(--red)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--amber);outline-offset:1px}
+.jul{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.jul .doy{width:4em;text-align:center;font-variant-numeric:tabular-nums}
+.jul .hm{width:4.9em;text-align:center;font-variant-numeric:tabular-nums}
+.jul .yr{width:5.2em;padding-inline:6px}
+.jul button{padding:0 12px}
+.jul .z{font-weight:700}
+.jul .read{font-size:14px;color:var(--muted);width:100%}
+.jul .read.err{color:var(--red)}
+.timeline{list-style:none;margin:0;padding:0}
+.timeline li{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 16px;padding:10px 0;border-top:1px solid var(--line)}
+.timeline li:first-child{border-top:0}
+.timeline .t{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.timeline .t small{display:block;font-size:13px;font-weight:400;color:var(--muted)}
+.timeline .what{align-self:center}
+.timeline .what small{display:block;color:var(--muted);font-size:14px}
+.timeline li.rest .t{color:var(--red)}
+.leg{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:10px 0}
+.leg h4{margin:0 0 4px;font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{display:flex;align-items:center;gap:6px;margin:0;padding:8px 12px;border:1px solid var(--line);border-radius:99px;color:var(--ink);font-size:15px;min-height:44px}
+.chips input{min-height:0;width:18px;height:18px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--muted);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.err{color:var(--red)}
+.muted{color:var(--muted)}
+.empty{text-align:center;padding:28px 16px}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:#16191c;padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
+nav.tabs button{background:transparent;border:0;border-radius:0;color:#a3adb5;font-size:12px;font-weight:600;min-height:60px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:3px}
+nav.tabs button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2}
+nav.tabs button[aria-current=page]{color:#fff;box-shadow:inset 0 3px 0 var(--red)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:6px;font-size:15px;z-index:9;max-width:90vw}
+textarea{width:100%;min-height:120px;font:13px/1.4 ui-monospace,Consolas,monospace;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
+@media(max-width:600px){table{font-size:14px}th,td{padding:7px 4px}h2{font-size:24px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Flight Hours Tracker</h1>
+  <div class="clock" id="clock"></div>
+</header>
+<main id="view"></main>
+<nav class="tabs" id="tabs">
+  <button data-tab="status"><svg viewBox="0 0 24 24"><path d="M3 12h4l3 7 4-14 3 7h4"/></svg>Status</button>
+  <button data-tab="mission"><svg viewBox="0 0 24 24"><path d="M2 16l20-6-20-6 4 6-4 6z"/></svg>Mission</button>
+  <button data-tab="log"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 9h8M8 13h8M8 17h5"/></svg>Log</button>
+  <button data-tab="avail"><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M9 3v5M15 3v5"/></svg>Availability</button>
+  <button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Settings</button>
+</nav>
+<script src="rules.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
