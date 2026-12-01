@@ -1,5 +1,5 @@
 /* Offline cache. Bump VERSION when any app file changes so phones pick up the update. */
-var VERSION = 'fht-v2';
+var VERSION = 'fht-v3';
 var FILES = ['./', 'index.html', 'app.js', 'rules.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));

@@ -5,7 +5,7 @@
   var HOUR = 3600000, DAY = 24 * HOUR;
   var view = document.getElementById('view');
   var state = null;
-  var ui = { tab: 'status', logFilter: '', logEdit: null, logDraft: null, availDate: null, availHours: 12, importPreview: null, exportText: '' };
+  var ui = { tab: 'status', logFilter: '', logEdit: null, logDraft: null, availDate: null, availHours: 12, importPreview: null, exportText: '', rep: { type: 'summary', asOf: null, from: null, to: null, crew: '' } };
 
   /* ---------- helpers ---------- */
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -62,14 +62,14 @@
   }
   function blank() {
     return { v: 1, settings: JSON.parse(JSON.stringify(R.DEFAULT_SETTINGS)), crew: [], log: [], baselines: [],
-             mission: { legs: [{ dep: null, arr: null }], crew: [] }, lastExport: null, sample: false, started: false };
+             mission: { legs: [{ dep: null, arr: null }], crew: [] }, missions: [], lastExport: null, sample: false, started: false };
   }
   function normalize(s) {
     var b = blank();
     if (!s || typeof s !== 'object') return b;
     var out = Object.assign(b, s);
     out.settings = Object.assign(JSON.parse(JSON.stringify(R.DEFAULT_SETTINGS)), s.settings || {});
-    ['crew', 'log', 'baselines'].forEach(function (k) { if (!Array.isArray(out[k])) out[k] = []; });
+    ['crew', 'log', 'baselines', 'missions'].forEach(function (k) { if (!Array.isArray(out[k])) out[k] = []; });
     if (!out.mission || !Array.isArray(out.mission.legs) || !out.mission.legs.length) out.mission = b.mission;
     return out;
   }
@@ -86,6 +86,11 @@
     [[0, 54.8, 160.3], [0, 0, 4.6], [0, 37.8, 64], [0, 35.1, 81.4], [0, 5.9, 5.9]].forEach(function (t, i) {
       s.baselines.push({ id: uid(), crewId: ids[i], asOf: start, totals: { 7: t[0], 30: t[1], 90: t[2] } });
     });
+    var yday = isoToMs(end), lastLog = s.log[s.log.length - 1];
+    var pl = [{ dep: yday + 8 * HOUR, arr: yday + 13.5 * HOUR }, { dep: yday + 15 * HOUR, arr: yday + 19 * HOUR + 54 * 60000 }];
+    var pm = R.computeMission({ legs: pl }, s.settings);
+    lastLog.source = 'mission'; lastLog.note = 'Mission ' + R.formatZulu(pl[0].dep);
+    s.missions.push({ id: uid(), logId: lastLog.id, postedAt: Date.now(), takeoff: pl[0].dep, show: pm.show, legs: pl, crew: ids.slice(), totalFlightHours: pm.totalFlightHours, lastArrival: pm.lastArrival, restEnd: pm.restEnd });
     var tko = isoToMs(R.addDays(todayZ(), 1)) + 13 * HOUR;
     s.mission = { crew: ids.slice(0, 3), legs: [{ dep: tko, arr: tko + 4.5 * HOUR }, { dep: tko + 6.25 * HOUR, arr: tko + 11.67 * HOUR }] };
     s.mission.legs[1].arr = tko + 11 * HOUR + 40 * 60000;
@@ -391,10 +396,136 @@
     return added;
   }
 
+  /* ---------- Reports ---------- */
+  var REP_TYPES = [['summary', 'Crew summary'], ['history', 'Flight history'], ['missions', 'Mission record']];
+  function repDefaults() {
+    var r = ui.rep;
+    if (!r.asOf) r.asOf = todayZ();
+    if (!r.to) r.to = todayZ();
+    if (!r.from) r.from = R.addDays(r.to, -29);
+  }
+  function refreshRep() { var o = document.getElementById('rep-out'); if (o) o.innerHTML = repHtml(); }
+  function renderReports() {
+    repDefaults();
+    var r = ui.rep;
+    var h = '<h2 class="noprint">Reports</h2><p class="sub noprint">Crew at caution or over a limit are highlighted. Export to CSV, or print and choose Save as PDF.</p>';
+    h += '<div class="panel noprint"><div class="seg" role="tablist">' + REP_TYPES.map(function (t) {
+      return '<button type="button" class="' + (r.type === t[0] ? '' : 'ghost') + '" data-rep="' + t[0] + '" aria-pressed="' + (r.type === t[0]) + '">' + t[1] + '</button>';
+    }).join('') + '</div>';
+    if (r.type === 'summary') {
+      h += '<label for="rasof-d">As of Zulu day</label>' + jul('rasof', isoToMs(r.asOf), false, function (v) { if (v != null) { ui.rep.asOf = R.localDateOf(v, 0); refreshRep(); } });
+    } else {
+      h += '<label for="rfrom-d">From Zulu day</label>' + jul('rfrom', isoToMs(r.from), false, function (v) { if (v != null) { ui.rep.from = R.localDateOf(v, 0); refreshRep(); } }) +
+        '<label for="rto-d">To Zulu day</label>' + jul('rto', isoToMs(r.to), false, function (v) { if (v != null) { ui.rep.to = R.localDateOf(v, 0); refreshRep(); } }) +
+        '<label for="repcrew">Crew</label><select id="repcrew"><option value="">All crew</option>' + state.crew.map(function (c) {
+          return '<option value="' + esc(c.id) + '"' + (r.crew === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+        }).join('') + '</select>';
+    }
+    h += '<div class="row" style="margin-top:14px"><button data-act="repcsv">Export CSV</button><button class="ghost" data-act="repprint">Print / Save PDF</button></div></div>';
+    return h + '<div id="rep-out">' + repHtml() + '</div>';
+  }
+  function lvlWord(l) { return l === 'over' ? 'Over max' : l === 'warn' ? 'Caution' : 'Clear'; }
+  function winTxt(w) { return w.total.toFixed(1) + ' / ' + w.max; }
+  function repData() {
+    var r = ui.rep, s = S(), d = { attention: [], head: [], rows: [], foot: null, note: '' };
+    var crewFilter = function (id) { return !r.crew || r.crew === id; };
+    var dayLbl = function (iso) { return julOfIso(iso) + 'Z'; };
+    if (r.type === 'summary') {
+      d.title = 'Crew hours summary as of ' + dayLbl(r.asOf) + ' (' + prettyIso(r.asOf) + ')';
+      d.head = ['Crew'].concat(s.limits.map(function (l) { return l.days + '-day (h)'; })).concat(['Least remaining (h)', 'Status']);
+      activeCrew().map(function (c) { return { c: c, st: R.crewStatus(state.log, state.baselines, c.id, r.asOf, s) }; })
+        .sort(function (a, b) { return ({ over: 0, warn: 1, ok: 2 })[a.st.level] - ({ over: 0, warn: 1, ok: 2 })[b.st.level] || a.c.name.localeCompare(b.c.name); })
+        .forEach(function (x) {
+          var least = Math.min.apply(null, x.st.windows.map(function (w) { return w.remaining; }));
+          d.rows.push({ level: x.st.level, cells: [x.c.name].concat(x.st.windows.map(winTxt)).concat([least.toFixed(1), lvlWord(x.st.level)]) });
+          x.st.windows.forEach(function (w) {
+            if (w.level !== 'ok') d.attention.push({ level: w.level, text: x.c.name + ': ' + w.days + '-day ' + w.total.toFixed(1) + ' of ' + w.max + ' h (' + (w.level === 'over' ? (-w.remaining).toFixed(1) + ' h over max' : w.remaining.toFixed(1) + ' h left') + ')' });
+          });
+        });
+      return d;
+    }
+    var from = r.from <= r.to ? r.from : r.to, to = r.from <= r.to ? r.to : r.from;
+    var inRange = function (iso) { return iso >= from && iso <= to; };
+    var flag = {};
+    function noteFlag(id, level, iso) {
+      if (level === 'ok') return;
+      var f = flag[id] || (flag[id] = { over: [], warn: [] });
+      if (f[level].indexOf(iso) < 0) f[level].push(iso);
+    }
+    function flagsToAttention() {
+      Object.keys(flag).forEach(function (id) {
+        var f = flag[id], parts = [];
+        if (f.over.length) parts.push('over max on ' + f.over.length + ' day' + (f.over.length > 1 ? 's' : '') + ' (first ' + dayLbl(f.over.sort()[0]) + ')');
+        if (f.warn.length) parts.push('caution on ' + f.warn.length + ' day' + (f.warn.length > 1 ? 's' : '') + ' (first ' + dayLbl(f.warn.sort()[0]) + ')');
+        d.attention.push({ level: f.over.length ? 'over' : 'warn', text: crewName(id) + ': ' + parts.join('; ') });
+      });
+      d.attention.sort(function (a, b) { return a.level === b.level ? 0 : a.level === 'over' ? -1 : 1; });
+    }
+    var period = dayLbl(from) + ' to ' + dayLbl(to) + ' (' + prettyIso(from).slice(4) + ' to ' + prettyIso(to).slice(4) + ')' + (r.crew ? ', ' + crewName(r.crew) : '');
+    if (r.type === 'history') {
+      d.title = 'Flight history ' + period;
+      d.head = ['Zulu day', 'Date', 'Crew', 'Hours'].concat(s.limits.map(function (l) { return l.days + '-day after (h)'; })).concat(['Status']);
+      var totals = {};
+      state.log.filter(function (e) { return inRange(e.date); }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function (e) {
+        e.crew.filter(crewFilter).forEach(function (id) {
+          var st = R.crewStatus(state.log, state.baselines, id, e.date, s);
+          noteFlag(id, st.level, e.date);
+          totals[id] = (totals[id] || 0) + Number(e.hours);
+          d.rows.push({ level: st.level, cells: [dayLbl(e.date), prettyIso(e.date).slice(4), crewName(id), Number(e.hours).toFixed(1)].concat(st.windows.map(winTxt)).concat([lvlWord(st.level)]) });
+        });
+      });
+      d.foot = 'Total hours in period: ' + (Object.keys(totals).map(function (id) { return crewName(id) + ' ' + totals[id].toFixed(1); }).join(' · ') || 'none');
+      flagsToAttention();
+      return d;
+    }
+    d.title = 'Mission record ' + period;
+    d.head = ['Takeoff', 'Show', 'Legs', 'Flight (h)', 'Last arrival', 'Crew rest ends', 'Crew', 'Status'];
+    var list = state.missions.filter(function (m) {
+      return inRange(R.localDateOf(m.takeoff, 0)) && (!r.crew || m.crew.indexOf(r.crew) >= 0);
+    }).sort(function (a, b) { return a.takeoff - b.takeoff; });
+    list.forEach(function (m) {
+      var day = R.localDateOf(m.takeoff, 0), worst = 'ok';
+      var crewTxt = m.crew.filter(crewFilter).map(function (id) {
+        var st = R.crewStatus(state.log, state.baselines, id, day, s);
+        noteFlag(id, st.level, day);
+        if (st.level === 'over' || (st.level === 'warn' && worst === 'ok')) worst = st.level;
+        return crewName(id) + (st.level === 'ok' ? '' : ' (' + lvlWord(st.level).toLowerCase() + ')');
+      }).join(', ');
+      d.rows.push({ level: worst, cells: [R.formatZulu(m.takeoff), R.formatZulu(m.show), String(m.legs.length), m.totalFlightHours.toFixed(1), m.lastArrival ? R.formatZulu(m.lastArrival) : '', m.restEnd ? R.formatZulu(m.restEnd) : '', crewTxt, lvlWord(worst)] });
+    });
+    d.foot = list.length + ' mission' + (list.length === 1 ? '' : 's') + ', ' + list.reduce(function (t, m) { return t + m.totalFlightHours; }, 0).toFixed(1) + ' flight hours. Times are Zulu; local is ' + offLabel() + '.';
+    d.note = 'Only missions posted from the Mission screen are recorded here. Hours entered on the Log screen appear in Flight history.';
+    flagsToAttention();
+    return d;
+  }
+  function repHtml() {
+    var d = repData();
+    var h = '<div class="panel report"><h3 class="rep-title">' + esc(d.title) + '</h3><p class="muted rep-meta">Limits: ' + esc(S().limitsSource || 'not set') + '. Caution ' + S().warningBufferHours + ' h before max. Generated ' + esc(R.formatZulu(Date.now())) + '.</p>';
+    if (d.attention.length) h += '<div class="attn' + (d.attention.some(function (x) { return x.level === 'over'; }) ? ' has-over' : '') + '"><b>Needs attention</b><ul>' + d.attention.map(function (a) { return '<li class="' + a.level + '-t">' + esc(a.text) + '</li>'; }).join('') + '</ul></div>';
+    else if (d.rows.length) h += '<p class="attn ok-attn"><b>No crew at caution or over a limit.</b></p>';
+    if (!d.rows.length) h += '<p class="muted">Nothing to report for this selection.</p>';
+    else h += '<div class="scroll"><table class="rep"><thead><tr>' + d.head.map(function (x, i) { return '<th' + (i > 0 && /\(h\)/.test(x) ? ' class="n"' : '') + '>' + esc(x) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      d.rows.map(function (row) {
+        return '<tr class="hl-' + row.level + '">' + row.cells.map(function (c, i) { return '<td' + (/\(h\)/.test(d.head[i]) ? ' class="n"' : '') + '>' + (i === row.cells.length - 1 && d.head[i] === 'Status' ? '<span class="badge ' + row.level + '">' + esc(c) + '</span>' : esc(c)) + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div>';
+    if (d.foot) h += '<p><b>' + esc(d.foot) + '</b></p>';
+    if (d.note) h += '<p class="muted" style="font-size:14px">' + esc(d.note) + '</p>';
+    return h + '</div>';
+  }
+  function repCsv() {
+    var d = repData();
+    var lines = [csvCell(d.title), ''];
+    if (d.attention.length) { lines.push('Needs attention'); d.attention.forEach(function (a) { lines.push(csvCell(a.text)); }); lines.push(''); }
+    lines.push(d.head.map(csvCell).join(','));
+    d.rows.forEach(function (r) { lines.push(r.cells.map(csvCell).join(',')); });
+    if (d.foot) { lines.push(''); lines.push(csvCell(d.foot)); }
+    download('report-' + ui.rep.type + '-' + todayZ() + '.csv', lines.join('\r\n'), 'text/csv');
+  }
+
   /* ---------- rendering and events ---------- */
   function render() {
     julSetters = {};
-    var fn = { status: renderStatus, mission: renderMission, log: renderLog, avail: renderAvail, settings: renderSettings }[ui.tab];
+    var fn = { status: renderStatus, mission: renderMission, log: renderLog, avail: renderAvail, reports: renderReports, settings: renderSettings }[ui.tab];
     view.innerHTML = fn();
     document.querySelectorAll('#tabs button').forEach(function (b) { if (b.dataset.tab === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     tick();
@@ -409,8 +540,9 @@
   document.getElementById('tabs').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) go(b.dataset.tab); });
 
   view.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-go],[data-act],[data-edit],[data-del],[data-cdel],[data-jul-now]');
+    var t = e.target.closest('[data-go],[data-act],[data-edit],[data-del],[data-cdel],[data-jul-now],[data-rep]');
     if (!t) return;
+    if (t.dataset.rep) { ui.rep.type = t.dataset.rep; return render(); }
     if (t.dataset.go) { e.preventDefault(); return go(t.dataset.go); }
     if (t.dataset.julNow) {
       var box = t.closest('.jul'), p = R.utcParts(Date.now());
@@ -423,7 +555,7 @@
       ui.logEdit = en.id; ui.logDraft = { date: en.date, hours: en.hours, crew: en.crew.slice(), note: en.note || '' };
       render(); return window.scrollTo(0, 0);
     }
-    if (t.dataset.del) { if (!armed(t)) return; state.log = state.log.filter(function (x) { return x.id !== t.dataset.del; }); save(); toast('Entry deleted'); return render(); }
+    if (t.dataset.del) { if (!armed(t)) return; state.log = state.log.filter(function (x) { return x.id !== t.dataset.del; }); state.missions = state.missions.filter(function (x) { return x.logId !== t.dataset.del; }); save(); toast('Entry deleted'); return render(); }
     if (t.dataset.cdel) {
       if (!armed(t)) return;
       var cid = t.dataset.cdel;
@@ -432,6 +564,7 @@
       state.log = state.log.filter(function (x) { return x.crew.length; });
       state.baselines = state.baselines.filter(function (b) { return b.crewId !== cid; });
       state.mission.crew = state.mission.crew.filter(function (i) { return i !== cid; });
+      state.missions.forEach(function (x) { x.crew = x.crew.filter(function (i) { return i !== cid; }); });
       save(); toast('Crew member and their hours removed'); return render();
     }
     var a = t.dataset.act;
@@ -443,9 +576,14 @@
     if (a === 'clearmission') { if (!armed(t)) return; state.mission = { legs: [{ dep: null, arr: null }], crew: [] }; save(); return render(); }
     if (a === 'post') {
       var m = R.computeMission(state.mission, S());
-      state.log.push({ id: uid(), date: R.localDateOf(state.mission.legs[0].dep, 0), hours: m.totalFlightHours, crew: state.mission.crew.slice(), note: 'Mission ' + R.formatZulu(state.mission.legs[0].dep), source: 'mission' });
+      var logId = uid();
+      state.log.push({ id: logId, date: R.localDateOf(state.mission.legs[0].dep, 0), hours: m.totalFlightHours, crew: state.mission.crew.slice(), note: 'Mission ' + R.formatZulu(state.mission.legs[0].dep), source: 'mission' });
+      state.missions.push({ id: uid(), logId: logId, postedAt: Date.now(), takeoff: state.mission.legs[0].dep, show: m.show, legs: JSON.parse(JSON.stringify(state.mission.legs)),
+        crew: state.mission.crew.slice(), totalFlightHours: m.totalFlightHours, lastArrival: m.lastArrival, restEnd: m.restEnd });
       state.mission.posted = true; save(); toast(m.totalFlightHours.toFixed(1) + ' h added to the log'); return render();
     }
+    if (a === 'repcsv') { repCsv(); toast('Report exported'); return; }
+    if (a === 'repprint') { try { window.print(); } catch (err) { toast('Printing is not available here'); } return; }
     if (a === 'logcancel') { ui.logEdit = null; ui.logDraft = null; return render(); }
     if (a === 'exportjson') { state.lastExport = Date.now(); save(); download('flight-hours-backup-' + todayZ() + '.json', JSON.stringify(state, null, 1), 'application/json'); return render(); }
     if (a === 'exportcsv') { exportCsv(); return render(); }
@@ -466,6 +604,7 @@
       if (t.checked && j < 0) lc.push(t.dataset.lcrew); if (!t.checked && j >= 0) lc.splice(j, 1); return;
     }
     if (t.id === 'logfilter') { ui.logFilter = t.value; return render(); }
+    if (t.id === 'repcrew') { ui.rep.crew = t.value; return refreshRep(); }
     if (t.id === 'importfile' && t.files && t.files[0]) {
       var f = t.files[0], rd = new FileReader();
       rd.onload = function () { previewImport(f.name, String(rd.result)); render(); };
