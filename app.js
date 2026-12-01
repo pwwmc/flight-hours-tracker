@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var R = window.FHRules;
-  var APP_VERSION = '1.2 (reports)';
+  var APP_VERSION = '1.3';
   var HOUR = 3600000, DAY = 24 * HOUR;
   var view = document.getElementById('view');
   var state = null;
@@ -102,7 +102,7 @@
   // Renders year + day-of-year (+ HHMM Z) inputs with a live readout.
   var julSetters = {};
   function jul(key, ms, withTime, onSet) {
-    julSetters[key] = { set: onSet, time: withTime };
+    julSetters[key] = { set: onSet, time: withTime, last: ms == null ? null : ms };
     var nowYear = new Date().getUTCFullYear();
     var p = ms != null ? R.utcParts(ms) : null;
     var yr = p ? p.year : nowYear;
@@ -126,18 +126,19 @@
   }
   function readJul(box) {
     var key = box.getAttribute('data-jul'), cfg = julSetters[key];
+    var fire = function (v) { if (cfg.hasOwnProperty('last') && cfg.last === v) return; cfg.last = v; cfg.set(v); };
     var y = Number(box.querySelector('.yr').value);
     var d = box.querySelector('.doy').value.trim();
     var t = cfg.time ? box.querySelector('.hm').value.trim() : '0000';
     var out = box.querySelector('.read');
-    if (!d && (!cfg.time || !t)) { out.className = 'read'; out.textContent = cfg.time ? 'Enter day of year and time' : 'Enter day of year'; cfg.set(null); return; }
+    if (!d && (!cfg.time || !t)) { out.className = 'read'; out.textContent = cfg.time ? 'Enter day of year and time' : 'Enter day of year'; fire(null); return; }
     try {
       if (!/^\d{1,3}$/.test(d)) throw new Error('Day of year is 1 to ' + R.daysInYear(y));
       if (cfg.time && !/^\d{4}$/.test(t)) throw new Error('Time is 4 digits, e.g. 1300');
       var ms = R.julianToUtc(y, Number(d), t);
       out.className = 'read'; out.innerHTML = julReadout(ms, cfg.time);
-      cfg.set(ms);
-    } catch (e) { out.className = 'read err'; out.textContent = e.message; cfg.set(null); }
+      fire(ms);
+    } catch (e) { out.className = 'read err'; out.textContent = e.message; fire(null); }
   }
   document.addEventListener('input', function (e) { var b = e.target.closest && e.target.closest('.jul'); if (b) readJul(b); });
   document.addEventListener('change', function (e) { var b = e.target.closest && e.target.closest('.jul'); if (b) readJul(b); });
@@ -170,6 +171,11 @@
       h += '<div class="banner red"><b>Crew rest</b> ends ' + fmtBoth(m.restEnd) + ' · ' + fmtDur(m.restEnd - Date.now()) + ' remaining · ' + esc(state.mission.crew.map(crewName).join(', ') || 'no crew assigned') + '</div>';
     }
     h += '<h2>Crew status</h2><p class="sub">Rolling totals as of ' + esc(julOfIso(todayZ())) + 'Z (' + esc(prettyIso(todayZ())) + '). Limits: ' + esc(S().limitsSource || 'not set') + '; caution ' + S().warningBufferHours + ' h before max.</p>';
+    var future = state.log.filter(function (e) { return e.date > todayZ(); });
+    if (future.length) {
+      var fh = future.reduce(function (t, e) { return t + Number(e.hours); }, 0);
+      h += '<div class="banner">' + future.length + ' log entr' + (future.length === 1 ? 'y' : 'ies') + ' (' + fh.toFixed(1) + ' h) dated after today ' + (future.length === 1 ? 'is' : 'are') + ' not in these totals yet. They count from their own Zulu day. Use Reports or Availability to see their effect.</div>';
+    }
     var crew = activeCrew();
     if (!crew.length) return h + '<div class="panel empty"><p>No active crew. Add crew in Settings.</p><button data-go="settings">Go to Settings</button></div>';
     var cards = crew.map(function (c) {
@@ -209,7 +215,7 @@
     h += '<div id="mission-out">' + missionOut() + '</div>';
     return h;
   }
-  function setLeg(i, k) { return function (v) { state.mission.legs[i][k] = v; state.mission.posted = false; save(); var o = document.getElementById('mission-out'); if (o) o.innerHTML = missionOut(); }; }
+  function setLeg(i, k) { return function (v) { if (state.mission.legs[i][k] === v) return; state.mission.legs[i][k] = v; state.mission.posted = false; save(); var o = document.getElementById('mission-out'); if (o) o.innerHTML = missionOut(); }; }
   function missionOut() {
     var ms = state.mission, m = R.computeMission(ms, S());
     if (m.errors.length && m.alert == null) return '<div class="panel muted">Enter a takeoff time to see the timeline.</div>';
@@ -230,7 +236,8 @@
       h += '<div class="panel"><h3>Limit check for ' + esc(julOfIso(day)) + 'Z</h3>';
       if (!ms.crew.length) h += '<p class="muted">Select crew above to check their limits.</p>';
       else h += '<div class="scroll"><table><thead><tr><th>Crew</th><th>Result</th></tr></thead><tbody>' + ms.crew.map(function (id) {
-        var pc = R.planCheck(state.log, state.baselines, id, day, m.totalFlightHours, S());
+        var pc = ms.posted ? (function () { var st = R.crewStatus(state.log, state.baselines, id, day, S()); return { level: st.level, messages: st.windows.filter(function (w) { return w.level !== 'ok'; }).map(function (w) { return (w.level === 'over' ? 'Over ' : 'Caution on ') + w.days + '-day (' + w.total + ' of ' + w.max + ' h)'; }) }; })()
+          : R.planCheck(state.log, state.baselines, id, day, m.totalFlightHours, S());
         return '<tr><td>' + esc(crewName(id)) + '</td><td><span class="badge ' + pc.level + '">' + LEVEL[pc.level] + '</span> ' + esc(pc.messages.join('; ')) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
       h += ms.posted ? '<p class="muted">Posted to the log.</p>' : (ms.crew.length ? '<button data-act="post">Post ' + m.totalFlightHours.toFixed(1) + ' h to log</button>' : '');
