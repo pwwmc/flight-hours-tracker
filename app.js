@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var R = window.FHRules;
-  var APP_VERSION = '1.7';
+  var APP_VERSION = '1.7.1';
   var HOUR = 3600000, DAY = 24 * HOUR;
   var view = document.getElementById('view');
   var state = null;
@@ -31,6 +31,7 @@
   function lastArrOff(legs) { var o = off(); (legs || []).forEach(function (l) { if (l.arr != null) o = legOff(l, 'arr'); }); return o; }
   function fmtBoth(ms, o) { if (o == null) o = off(); return '<span class="num">' + esc(R.formatZulu(ms)) + '</span> <small>' + esc(locTxt(ms, o)) + '</small>'; }
   function toast(msg) {
+    document.querySelectorAll('.toast').forEach(function (x) { x.remove(); });
     var t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
     document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2600);
   }
@@ -201,6 +202,7 @@
     var h = '';
     if (state.sample) h += '<div class="banner">Sample data from the workbook is loaded. Erase it in Settings before real use.</div>';
     if (backupDue()) h += '<div class="banner">' + esc(backupAgeTxt()) + ' Your data lives only on this phone. Back up weekly, and share a copy off the phone.' + backupButtons() + '</div>';
+    else h += '<div class="panel backup-line"><span><b>Backup:</b> ' + esc(backupAgeTxt()) + (state.lastExport ? ' Next reminder in ' + Math.max(1, Math.ceil((state.lastExport + BACKUP_DAYS * DAY - Date.now()) / DAY)) + ' days.' : '') + '</span>' + backupButtons() + '</div>';
     var m = R.computeMission(state.mission, S());
     if (m.restEnd && m.lastArrival <= Date.now() && m.restEnd > Date.now()) {
       h += '<div class="banner red"><b>Crew rest</b> ends ' + fmtBoth(m.restEnd, lastArrOff(state.mission.legs)) + ' · ' + fmtDur(m.restEnd - Date.now()) + ' remaining · ' + esc(state.mission.crew.map(crewName).join(', ') || 'no crew assigned') + '</div>';
@@ -209,7 +211,7 @@
     var future = state.log.filter(function (e) { return e.date > todayZ(); });
     if (future.length) {
       var fh = future.reduce(function (t, e) { return t + Number(e.hours); }, 0);
-      h += '<div class="banner">' + future.length + ' log entr' + (future.length === 1 ? 'y' : 'ies') + ' (' + fh.toFixed(1) + ' h) dated after today ' + (future.length === 1 ? 'is' : 'are') + ' not in these totals yet. They count from their own Zulu day. Use Reports or Availability to see their effect.</div>';
+      h += '<div class="banner">' + future.length + ' log entr' + (future.length === 1 ? 'y' : 'ies') + ' (' + fh.toFixed(1) + ' h) dated after today ' + (future.length === 1 ? 'is' : 'are') + ' not in these totals yet. ' + (future.length === 1 ? 'It counts' : 'They count') + ' from ' + (future.length === 1 ? 'its' : 'their') + ' own Zulu day. Use Reports or Availability to see their effect.</div>';
     }
     var crew = activeCrew();
     if (!crew.length) return h + '<div class="panel empty"><p>No active crew. Add crew in Settings.</p><button data-go="settings">Go to Settings</button></div>';
@@ -221,7 +223,6 @@
       return '<section class="panel"><div class="crew-head"><h3>' + esc(x.c.name) + '</h3><span class="badge ' + x.st.level + '">' + LEVEL[x.st.level] + '</span></div>' +
         x.st.windows.map(gauge).join('') + '</section>';
     }).join('') + '</div>';
-    if (!backupDue() && state.log.length) h += '<div class="panel backup-line"><span>' + esc(backupAgeTxt()) + '</span>' + backupButtons() + '</div>';
     if (state.baselines.length) h += '<p class="sub">Includes imported history totals. Totals count in full until their as-of date leaves each window, so they can overstate hours. Daily history is more accurate.</p>';
     return h;
   }
