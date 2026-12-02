@@ -30,7 +30,7 @@ window.FHGuide = `
   <p>Once installed, the app works with no signal. Open it from the home-screen icon, not a browser tab, so your data stays in one place.</p>
   <h4>First-time setup (about 5 minutes)</h4>
   <ol>
-    <li><b>Settings &gt; Time:</b> enter your GMT offset (for example 1 for UTC+1, -5 for UTC-5).</li>
+    <li><b>Settings &gt; Time:</b> pick your default GMT offset from the list (for example UTC-5 for US Eastern in winter).</li>
     <li><b>Settings &gt; Flying hour limits:</b> confirm the 7, 30 and 90-day maximums and the caution buffer match current guidance, and update the source note.</li>
     <li><b>Settings &gt; Crew:</b> add each crew member by nickname. Use nicknames only, never real names.</li>
     <li><b>Load history</b> so the 30 and 90-day totals start correct: import a CSV (see <a href="#" data-guide="g-data">Backup, import and export</a>) or add past days on the <b>Log</b> tab.</li>
@@ -45,7 +45,7 @@ window.FHGuide = `
   <p>All times are entered and stored in Zulu (UTC), and <b>every calculation uses Zulu</b>: flight hours, crew rest and the 7/30/90-day totals. Local times are for reading only.</p>
   <p>On the Mission screen each leg has its own departure and arrival <b>station offset</b>, so a US to Australia leg shows Show time in US local time and crew rest end in Australian local time. Every local time carries its label, for example <b>UTC+10</b>. The top bar clock uses the default offset in Settings.</p>
   <h4>Julian (day-of-year) entry</h4>
-  <p>Dates are entered as the year, the 3-digit day of the year, and for times a 4-digit Zulu time. Example: <b>2026 · 023 · 1300 Z</b> is 23 Jan 2026 at 1300Z. The calendar date and local time appear under the boxes as you type, so you can check it. Tap <b>Now</b> to fill in the current Zulu day and time.</p>
+  <p>Dates are entered as the year, the 3-digit day of the year, and for times a 4-digit Zulu time. Example: <b>2026 · 023 · 1300 Z</b> is 23 Jan 2026 at 1300Z. The calendar date and local time appear under the boxes as you type, so you can check it. Tap <b>Now</b> to fill in the current Zulu day and time. If the date is more than 60 days ahead or about a year back, the line under the boxes says <b>check the year</b>; around New Year, pick the right year from the year box.</p>
   <h4>Rolling windows</h4>
   <p>The 7-day total is the hours flown today plus the previous 6 Zulu days. The 30 and 90-day totals work the same way. Hours drop out automatically as days pass.</p>
   <p>Hours count on the <b>Zulu day of takeoff</b>, even if the flight lands after midnight Zulu. Entries dated after today are not counted until their day arrives.</p>
@@ -145,7 +145,7 @@ window.FHGuide = `
   </ul>
   <p>The Status screen shows when you last backed up and reminds you after 7 days. Phones do not allow apps like this to back up silently, so each backup takes one tap.</p>
   <h4>Restore or move to a new phone</h4>
-  <p>Install the app on the new phone, then <b>Settings &gt; Import</b> and choose the backup file (.json or the shared .txt). Restoring <b>replaces</b> everything on that phone.</p>
+  <p>Install the app on the new phone, then <b>Settings &gt; Backup and import</b>, choose the backup file (.json or the shared .txt). and tap <b>Replace all data</b>. Restoring <b>replaces</b> everything on that phone.</p>
   <h4>Import history from Excel (CSV)</h4>
   <p>Save a sheet as CSV with one of these header rows. Imports <b>add</b> to your data; exact duplicates are skipped and new nicknames are added to the crew list.</p>
   <table class="gtable"><thead><tr><th>Type</th><th>Header row</th><th>Example row</th></tr></thead><tbody>

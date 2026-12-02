@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var R = window.FHRules;
-  var APP_VERSION = '1.7.3';
+  var APP_VERSION = '1.8';
   var HOUR = 3600000, DAY = 24 * HOUR;
   var view = document.getElementById('view');
   var state = null;
@@ -63,11 +63,21 @@
   function save() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
+      saveTimer = null;
       var data = JSON.parse(JSON.stringify(state));
       idb().then(function (db) { db.transaction(STORE, 'readwrite').objectStore(STORE).put(data, KEY); })
         .catch(function () { try { localStorage.setItem('fht-state', JSON.stringify(data)); } catch (e) { /* memory only */ } });
     }, 150);
   }
+  function flushSave() {
+    if (!saveTimer || !state) return;
+    clearTimeout(saveTimer); saveTimer = null;
+    var data = JSON.parse(JSON.stringify(state));
+    idb().then(function (db) { db.transaction(STORE, 'readwrite').objectStore(STORE).put(data, KEY); })
+      .catch(function () { try { localStorage.setItem('fht-state', JSON.stringify(data)); } catch (e) { /* memory only */ } });
+  }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flushSave(); });
+  window.addEventListener('pagehide', flushSave);
   function blank() {
     return { v: 1, settings: JSON.parse(JSON.stringify(R.DEFAULT_SETTINGS)), crew: [], log: [], baselines: [],
              mission: { legs: [{ dep: null, arr: null }], crew: [] }, missions: [], lastExport: null, sample: false, started: false };
@@ -79,6 +89,13 @@
     out.settings = Object.assign(JSON.parse(JSON.stringify(R.DEFAULT_SETTINGS)), s.settings || {});
     ['crew', 'log', 'baselines', 'missions'].forEach(function (k) { if (!Array.isArray(out[k])) out[k] = []; });
     if (!out.mission || !Array.isArray(out.mission.legs) || !out.mission.legs.length) out.mission = b.mission;
+    if (!Array.isArray(out.mission.crew)) out.mission.crew = [];
+    if (!Array.isArray(out.settings.limits) || !out.settings.limits.length) out.settings.limits = JSON.parse(JSON.stringify(R.DEFAULT_SETTINGS.limits));
+    var isDate = function (d) { return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d); };
+    out.crew = out.crew.filter(function (c) { return c && c.id && typeof c.name === 'string'; });
+    out.log = out.log.filter(function (e) { return e && isDate(e.date) && isFinite(Number(e.hours)) && Array.isArray(e.crew); });
+    out.baselines = out.baselines.filter(function (x) { return x && x.crewId && isDate(x.asOf) && x.totals && typeof x.totals === 'object'; });
+    out.missions = out.missions.filter(function (x) { return x && isFinite(Number(x.takeoff)) && Array.isArray(x.legs) && Array.isArray(x.crew); });
     return out;
   }
 
@@ -129,6 +146,9 @@
     if (ms == null) return withTime ? 'Enter day of year and time' : 'Enter day of year';
     var d = new Date(ms), o = offFn ? offFn() : off();
     var z = WD[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
+    var ahead = Math.round((ms - Date.now()) / DAY);
+    if (ahead > 60) z += ' (' + ahead + ' days ahead: check the year)';
+    else if (ahead < -300) z += ' (' + (-ahead) + ' days ago: check the year)';
     return withTime ? esc(z + ' · ' + R.formatZulu(ms) + ' = ' + R.formatLocal(ms, o) + ' (' + fmtOff(o) + ')') : esc(z);
   }
   function readJul(box) {
@@ -423,17 +443,24 @@
     if (cell || row.length) { row.push(cell); rows.push(row); }
     return rows.filter(function (r) { return r.some(function (c) { return c.trim(); }); });
   }
+  function validIso(iso) {
+    var p = iso.split('-').map(Number), d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+    if (d.getUTCFullYear() !== p[0] || d.getUTCMonth() !== p[1] - 1 || d.getUTCDate() !== p[2]) throw new Error('Invalid date "' + iso + '"');
+    return iso;
+  }
   function parseDateCell(v) {
+    v = (v || '').trim();
     v = v.trim();
-    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); if (m) return v;
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); if (m) return validIso(v);
     m = /^(\d{4})-(\d{3})$/.exec(v); if (m) return R.localDateOf(R.julianToUtc(+m[1], +m[2], '0000'), 0);
-    m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v); if (m) return m[3] + '-' + String(m[1]).padStart(2, '0') + '-' + String(m[2]).padStart(2, '0');
+    m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v); if (m) return validIso(m[3] + '-' + String(m[1]).padStart(2, '0') + '-' + String(m[2]).padStart(2, '0'));
     throw new Error('Unrecognized date "' + v + '"');
   }
   function previewImport(name, text) {
     try {
       if (/\.json$/i.test(name) || /^\s*\{/.test(text)) {
-        var d = normalize(JSON.parse(text)); ui.importPreview = { kind: 'json', data: d }; return;
+        var raw = JSON.parse(text); if (!raw || !Array.isArray(raw.crew) || !Array.isArray(raw.log)) throw new Error('not a Flight Hours Tracker backup');
+        var d = normalize(raw); ui.importPreview = { kind: 'json', data: d }; return;
       }
       var rows = parseCsv(text), head = rows.shift().map(function (h) { return h.trim().toLowerCase().replace(/[^a-z0-9]/g, ''); });
       var idx = function (n) { return head.indexOf(n); };
@@ -441,9 +468,11 @@
       var isBase = idx('7day') >= 0;
       rows.forEach(function (r, i) {
         try {
+          if (isBase && !(r[idx('crew')] || '').trim()) throw new Error('crew is blank');
           if (isBase) add.baselines.push({ asOf: parseDateCell(r[idx('asof')]), crew: r[idx('crew')].trim(), totals: { 7: +r[idx('7day')] || 0, 30: +r[idx('30day')] || 0, 90: +r[idx('90day')] || 0 } });
           else {
             var hrs = Number(r[idx('hours')]); if (!(hrs >= 0 && hrs <= 24)) throw new Error('hours must be 0 to 24');
+            if (!(r[idx('crew')] || '').trim()) throw new Error('crew is blank');
             add.log.push({ date: parseDateCell(r[idx('date')]), crew: r[idx('crew')].trim(), hours: hrs, note: idx('note') >= 0 ? (r[idx('note')] || '').trim() : '' });
           }
         } catch (e) { errors.push('Row ' + (i + 2) + ': ' + e.message); }
@@ -465,10 +494,15 @@
     var added = 0;
     add.log.forEach(function (r) {
       var id = idFor(r.crew);
-      var dup = state.log.some(function (e) { return e.date === r.date && Number(e.hours) === r.hours && e.crew.length === 1 && e.crew[0] === id; });
+      // Skip if this crew member already has an entry with the same day and hours (also covers re-importing the app's own CSV export).
+      var dup = state.log.some(function (e) { return e.date === r.date && Number(e.hours) === r.hours && e.crew.indexOf(id) >= 0; });
       if (!dup) { state.log.push({ id: uid(), date: r.date, hours: r.hours, crew: [id], note: r.note, source: 'import' }); added++; }
     });
-    add.baselines.forEach(function (b) { state.baselines.push({ id: uid(), crewId: idFor(b.crew), asOf: b.asOf, totals: b.totals }); added++; });
+    add.baselines.forEach(function (b) {
+      var cid = idFor(b.crew);
+      var dup = state.baselines.some(function (x) { return x.crewId === cid && x.asOf === b.asOf && JSON.stringify(x.totals) === JSON.stringify(b.totals); });
+      if (!dup) { state.baselines.push({ id: uid(), crewId: cid, asOf: b.asOf, totals: b.totals }); added++; }
+    });
     state.started = true;
     return added;
   }
@@ -659,7 +693,7 @@
     }
     var a = t.dataset.act;
     if (a === 'start') { state.started = true; save(); return go('settings'); }
-    if (a === 'sample') { if (state.started && !armed(t)) return; state = sampleState(); save(); toast('Sample data loaded'); return go('status'); }
+    if (a === 'sample') { if (state.started && !armed(t)) { t.textContent = 'Tap again: replaces all your data'; return; } state = sampleState(); save(); toast('Sample data loaded'); return go('status'); }
     if (a === 'erase') { if (!armed(t)) return; state = blank(); save(); toast('All data erased'); return go('status'); }
     if (a === 'addleg') { var pl = state.mission.legs[state.mission.legs.length - 1], po = legOff(pl, 'arr'); state.mission.legs.push({ dep: null, arr: null, depOff: po, arrOff: po }); state.mission.posted = false; save(); return render(); }
     if (a === 'rmleg') { state.mission.legs.pop(); state.mission.posted = false; save(); return render(); }
@@ -692,7 +726,7 @@
     if (a === 'exportcsv') { exportCsv(); return render(); }
     if (a === 'imcancel') { ui.importPreview = null; return render(); }
     if (a === 'impreplace') { state = ui.importPreview.data; state.started = true; ui.importPreview = null; save(); toast('Backup restored'); return render(); }
-    if (a === 'imadd') { var n = applyCsvImport(ui.importPreview.data); ui.importPreview = null; save(); toast(n + ' records added'); return render(); }
+    if (a === 'imadd') { var tot = ui.importPreview.data.log.length + ui.importPreview.data.baselines.length, n = applyCsvImport(ui.importPreview.data); ui.importPreview = null; save(); toast(n + ' records added' + (tot - n ? ', ' + (tot - n) + ' duplicates skipped' : '')); return render(); }
   });
 
   view.addEventListener('change', function (e) {
@@ -730,11 +764,11 @@
     if (t.dataset.set) {
       var k = t.dataset.set;
       if (k === 'limitsSource') S()[k] = t.value;
-      else if (t.value !== '' && isFinite(t.value)) S()[k] = Number(t.value);
+      else if (t.value !== '' && isFinite(t.value) && Number(t.value) >= 0) S()[k] = Number(t.value);
       if (k === 'maxLegs') S().maxLegs = Math.max(1, Math.min(8, Math.round(S().maxLegs)));
       save(); if (k === 'gmtOffsetHours') tick(); return;
     }
-    if (t.dataset.lim) { if (t.value !== '' && isFinite(t.value)) { S().limits[+t.dataset.lim][t.dataset.k] = Number(t.value); save(); } return; }
+    if (t.dataset.lim) { var lv = Number(t.value); if (t.value !== '' && isFinite(lv) && (t.dataset.k === 'days' ? (lv >= 1 && lv <= 365 && lv === Math.round(lv)) : lv > 0)) { S().limits[+t.dataset.lim][t.dataset.k] = lv; save(); } return; }
     if (t.dataset.cname) { var c = crewById(t.dataset.cname); c.name = t.value.trim() || c.name; save(); return; }
     if (t.id === 'loghrs') { ui.logDraft.hours = t.value; ui.logDupSig = null; }
     if (t.id === 'lognote') ui.logDraft.note = t.value;

@@ -199,6 +199,9 @@
     settings = settings || DEFAULT_SETTINGS;
     horizonDays = horizonDays || 180;
     var longest = Math.max.apply(null, settings.limits.map(function (l) { return l.days; }));
+    // Only this crew member's records matter; filtering first keeps the 180-day search fast on a phone.
+    entries = (entries || []).filter(function (e) { return e.crew.indexOf(crewId) !== -1; });
+    baselines = (baselines || []).filter(function (b) { return b.crewId === crewId; });
     for (var i = 0; i <= horizonDays; i++) {
       var d = addDays(planDateIso, i);
       var withPlan = (entries || []).concat([{ date: d, hours: planHours, crew: [crewId] }]);

@@ -65,6 +65,31 @@
   check('Exactly at max is legal', R.firstAvailableDate([], [], 'X', '2026-03-01', 56, S), '2026-03-01');
   check('56 h flown 1 Mar: next 1 h available 8 Mar', R.firstAvailableDate(heavy, [], 'X', '2026-03-01', 1, S), '2026-03-08');
 
+  // --- Edge cases added in quality check ---
+  var yr = [{ date: '2025-12-28', hours: 6, crew: ['Y'] }, { date: '2025-12-31', hours: 5, crew: ['Y'] }, { date: '2026-01-02', hours: 4, crew: ['Y'] }];
+  check('[edge] 7-day window spans New Year (4 Jan 2026: 29 Dec to 4 Jan)', R.windowTotal(yr, [], 'Y', '2026-01-04', 7), 9);
+  check('[edge] 30-day window spans New Year', R.windowTotal(yr, [], 'Y', '2026-01-03', 30), 15);
+  var ny = R.computeMission({ legs: [{ dep: R.parseZulu('365 2200Z', 2025), arr: R.parseZulu('001 0330Z', 2026) }] }, S);
+  check('[edge] Leg across New Year Zulu midnight: 5.5 h', ny.totalFlightHours, 5.5);
+  check('[edge] Crew rest end lands in new year', R.formatZulu(ny.restEnd) + ' ' + R.utcParts(ny.restEnd).year, '001 2000Z 2026');
+  check('[edge] Hours count on Zulu takeoff day (31 Dec)', R.localDateOf(ny.legs[0].dep, 0), '2025-12-31');
+  check('[edge] Date line: UTC+12 local is next calendar day', R.formatLocal(R.parseZulu('336 1500Z', 2026), 12), '03 Dec 0300L');
+  check('[edge] Date line: UTC-11 local is previous day', R.formatLocal(R.parseZulu('336 0500Z', 2026), -11), '01 Dec 1800L');
+  check('[edge] Half-hour offset UTC+5:30', R.formatLocal(R.parseZulu('336 0000Z', 2026), 5.5), '02 Dec 0530L');
+  check('[edge] Offsets never change flight hours', R.computeMission({ legs: [{ dep: z('336 0100Z'), arr: z('336 1700Z') }] }, S).totalFlightHours, 16);
+  check('[edge] Leap day 29 Feb 2028 is day 060', R.formatZulu(Date.UTC(2028, 1, 29, 12)), '060 1200Z');
+  function lvl(h) { return R.crewStatus([{ date: '2026-03-10', hours: h, crew: ['L'] }], [], 'L', '2026-03-10', S).windows[0].level; }
+  check('[edge] 45.9 h in 7 days is clear', lvl(45.9), 'ok');
+  check('[edge] 46.0 h (max minus 10) is caution', lvl(46), 'warn');
+  check('[edge] 56.0 h exactly at max is caution, not over', lvl(56), 'warn');
+  check('[edge] 56.1 h is over max', lvl(56.1), 'over');
+  check('[edge] Future-dated entry not counted today', R.windowTotal([{ date: '2026-03-11', hours: 5, crew: ['L'] }], [], 'L', '2026-03-10', 7), 0);
+  check('[edge] Other crew hours not counted', R.windowTotal([{ date: '2026-03-10', hours: 5, crew: ['M'] }], [], 'L', '2026-03-10', 7), 0);
+  var big = []; for (var bi = 0; bi < 120; bi++) big.push({ date: R.addDays('2026-01-01', bi), hours: 3.5, crew: ['B'] });
+  var t0 = Date.now(), fa = R.firstAvailableDate(big, [], 'B', '2026-04-30', 8, S, 180);
+  check('[edge] Heavy flyer (3.5 h daily for 120 days): 8 h on 30 Apr is legal (323 of 330 h)', fa, '2026-04-30');
+  check('[edge] Availability search under 1 s', (Date.now() - t0) < 1000, true);
+
   root.FHTestResults = results;
   if (typeof module !== 'undefined' && module.exports) module.exports = results;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
