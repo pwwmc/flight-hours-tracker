@@ -1,5 +1,5 @@
 /* Offline cache. Bump VERSION when any app file changes so phones pick up the update. */
-var VERSION = 'fht-v11';
+var VERSION = 'fht-v12';
 var FILES = ['./', 'index.html', 'app.js', 'rules.js', 'guide.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', function (e) {
   // cache: 'reload' bypasses the browser's HTTP cache so a new version never stores old files.

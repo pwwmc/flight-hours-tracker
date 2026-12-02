@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var R = window.FHRules;
-  var APP_VERSION = '1.7.2';
+  var APP_VERSION = '1.7.3';
   var HOUR = 3600000, DAY = 24 * HOUR;
   var view = document.getElementById('view');
   var state = null;
@@ -364,7 +364,7 @@
   function renderSettings() {
     var s = S();
     var h = '<h2>Settings</h2><p class="sub">Changes save automatically on this device.</p>';
-    h += '<div class="panel"><h3>Time</h3><div class="row">' + num('gmtOffsetHours', 'Default GMT offset (clock and new missions)', s.gmtOffsetHours, '0.25', 'h') + '</div>' +
+    h += '<div class="panel"><h3>Time</h3><div class="row">' + '<div><label for="gmtOffsetHours">Default GMT offset (clock and new missions)</label><select id="gmtOffsetHours" class="offsel">' + OFFSETS.map(function (o) { return '<option value="' + o + '"' + (o === Number(s.gmtOffsetHours) ? ' selected' : '') + '>' + fmtOff(o) + '</option>'; }).join('') + '</select></div>' + '</div>' +
       '<p class="muted" style="font-size:14px">Local = Zulu + offset. Each mission leg has its own station offsets on the Mission screen. Update this default when you change time zones or for daylight saving.</p></div>';
     h += '<div class="panel"><h3>Mission timing</h3><div class="row">' + num('alertLeadMin', 'Alert before takeoff', s.alertLeadMin, '5', 'min') + num('showLeadMin', 'Show before takeoff', s.showLeadMin, '5', 'min') +
       num('stationsLeadMin', 'Stations before takeoff', s.stationsLeadMin, '5', 'min') + num('crewRestHours', 'Crew rest after last arrival', s.crewRestHours, '0.5', 'h') + num('maxLegs', 'Max legs', s.maxLegs, '1', '') + '</div></div>';
@@ -706,6 +706,7 @@
       var lc = ui.logDraft.crew, j = lc.indexOf(t.dataset.lcrew);
       if (t.checked && j < 0) lc.push(t.dataset.lcrew); if (!t.checked && j >= 0) lc.splice(j, 1); return;
     }
+    if (t.id === 'gmtOffsetHours') { S().gmtOffsetHours = Number(t.value); save(); tick(); toast('Default offset set to ' + fmtOff(Number(t.value))); return; }
     if (t.dataset.legoff) {
       var pr = t.dataset.legoff.split('|'), li = +pr[0], lk = pr[1], legs = state.mission.legs, nv = Number(t.value), old = legOff(legs[li], lk);
       legs[li][lk + 'Off'] = nv;
