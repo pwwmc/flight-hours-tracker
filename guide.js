@@ -138,9 +138,14 @@ window.FHGuide = `
   <h3>9. Backup, import and export</h3>
   <p><b>Your data lives only on this phone.</b> It is not sent anywhere. If the phone is lost or the app's storage is cleared, the data is gone unless you have a backup.</p>
   <h4>Back up (weekly)</h4>
-  <p><b>Settings &gt; Backup and import &gt; Export backup (JSON).</b> Keep the file somewhere safe, such as OneDrive or email to yourself. The Status screen reminds you after 7 days.</p>
+  <p>Two one-tap buttons appear on the Status screen, in Settings, and after you post a mission when a backup is due:</p>
+  <ul>
+    <li><b>Back up now</b> saves a dated file (for example <code>flight-hours-backup-2026-12-02-0019Z.json</code>) to the phone's Downloads folder.</li>
+    <li><b>Share backup</b> opens the phone's share menu so you can send the file to Google Drive, OneDrive or email. The shared copy ends in <code>.txt</code> (Android only shares certain file types); it imports exactly like the .json file. <b>Use this at least weekly</b>: a copy in Downloads is lost if the phone is lost.</li>
+  </ul>
+  <p>The Status screen shows when you last backed up and reminds you after 7 days. Phones do not allow apps like this to back up silently, so each backup takes one tap.</p>
   <h4>Restore or move to a new phone</h4>
-  <p>Install the app on the new phone, then <b>Settings &gt; Import</b> and choose the JSON backup. Restoring <b>replaces</b> everything on that phone.</p>
+  <p>Install the app on the new phone, then <b>Settings &gt; Import</b> and choose the backup file (.json or the shared .txt). Restoring <b>replaces</b> everything on that phone.</p>
   <h4>Import history from Excel (CSV)</h4>
   <p>Save a sheet as CSV with one of these header rows. Imports <b>add</b> to your data; exact duplicates are skipped and new nicknames are added to the crew list.</p>
   <table class="gtable"><thead><tr><th>Type</th><th>Header row</th><th>Example row</th></tr></thead><tbody>

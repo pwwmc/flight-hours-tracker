@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var R = window.FHRules;
-  var APP_VERSION = '1.6';
+  var APP_VERSION = '1.7';
   var HOUR = 3600000, DAY = 24 * HOUR;
   var view = document.getElementById('view');
   var state = null;
@@ -157,6 +157,36 @@
     return false;
   }
 
+  /* ---------- backup ---------- */
+  var BACKUP_DAYS = 7;
+  function backupDue() { return state.log.length > 0 && (!state.lastExport || Date.now() - state.lastExport > BACKUP_DAYS * DAY); }
+  function backupAgeTxt() {
+    if (!state.lastExport) return 'No backup yet.';
+    var d = Math.floor((Date.now() - state.lastExport) / DAY);
+    return 'Last backup ' + (d === 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago') + '.';
+  }
+  function backupButtons() {
+    return '<div class="row" style="margin-top:10px"><button data-act="backupsave">Back up now</button><button class="ghost" data-act="backupshare">Share backup</button></div>';
+  }
+  function backupFile() {
+    var stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, function (c) { return c === 'T' ? '-' : c === ':' ? '' : '-'; });
+    return { name: 'flight-hours-backup-' + stamp + 'Z.json', text: JSON.stringify(state, null, 1) };
+  }
+  function backupSave() {
+    var f = backupFile(); state.lastExport = Date.now(); save();
+    download(f.name, f.text, 'application/json'); toast('Backup saved to Downloads'); render();
+  }
+  function backupShare() {
+    var f = backupFile(), file;
+    // Android Chrome only shares certain file types, so the shared copy is plain text (.txt); import reads it the same way.
+    try { file = new File([f.text], f.name.replace(/\.json$/, '.txt'), { type: 'text/plain' }); } catch (e) { file = null; }
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: 'Flight hours backup' }).then(function () {
+        state.lastExport = Date.now(); save(); toast('Backup shared'); render();
+      }).catch(function (err) { if (!err || err.name !== 'AbortError') { toast('Sharing failed; saved to Downloads instead'); backupSave(); } });
+    } else { toast('Sharing not available here; saved to Downloads'); backupSave(); }
+  }
+
   /* ---------- Status ---------- */
   function gauge(w) {
     var pct = Math.min(100, w.total / w.max * 100), warnPct = Math.max(0, Math.min(100, w.warnAt / w.max * 100));
@@ -170,8 +200,7 @@
     if (!state.started) return renderWelcome();
     var h = '';
     if (state.sample) h += '<div class="banner">Sample data from the workbook is loaded. Erase it in Settings before real use.</div>';
-    var due = state.log.length && (!state.lastExport || Date.now() - state.lastExport > 7 * DAY);
-    if (due) h += '<div class="banner">' + (state.lastExport ? 'Last backup was ' + Math.floor((Date.now() - state.lastExport) / DAY) + ' days ago.' : 'No backup yet.') + ' Your data lives only on this device. <a href="#" data-go="settings">Export a backup</a>.</div>';
+    if (backupDue()) h += '<div class="banner">' + esc(backupAgeTxt()) + ' Your data lives only on this phone. Back up weekly, and share a copy off the phone.' + backupButtons() + '</div>';
     var m = R.computeMission(state.mission, S());
     if (m.restEnd && m.lastArrival <= Date.now() && m.restEnd > Date.now()) {
       h += '<div class="banner red"><b>Crew rest</b> ends ' + fmtBoth(m.restEnd, lastArrOff(state.mission.legs)) + ' · ' + fmtDur(m.restEnd - Date.now()) + ' remaining · ' + esc(state.mission.crew.map(crewName).join(', ') || 'no crew assigned') + '</div>';
@@ -192,6 +221,7 @@
       return '<section class="panel"><div class="crew-head"><h3>' + esc(x.c.name) + '</h3><span class="badge ' + x.st.level + '">' + LEVEL[x.st.level] + '</span></div>' +
         x.st.windows.map(gauge).join('') + '</section>';
     }).join('') + '</div>';
+    if (!backupDue() && state.log.length) h += '<div class="panel backup-line"><span>' + esc(backupAgeTxt()) + '</span>' + backupButtons() + '</div>';
     if (state.baselines.length) h += '<p class="sub">Includes imported history totals. Totals count in full until their as-of date leaves each window, so they can overstate hours. Daily history is more accurate.</p>';
     return h;
   }
@@ -254,7 +284,7 @@
         return '<tr><td>' + esc(crewName(id)) + '</td><td><span class="badge ' + pc.level + '">' + LEVEL[pc.level] + '</span> ' + esc(pc.messages.join('; ')) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
       var prior = ms.postedLogId && state.log.some(function (x) { return x.id === ms.postedLogId; });
-      if (ms.posted) h += '<p class="muted">Posted to the log.</p>';
+      if (ms.posted) h += '<p class="muted">Posted to the log.</p>' + (backupDue() ? '<div class="banner">' + esc(backupAgeTxt()) + ' Back up now?' + backupButtons() + '</div>' : '');
       else if (ms.crew.length) {
         var pd = findDupes(day, ms.crew, prior ? ms.postedLogId : null);
         if (pd.length) h += '<p class="warn-t" id="postwarn">' + esc(dupMsg(pd, day)) + '</p>';
@@ -343,8 +373,9 @@
       return '<tr><td><input data-cname="' + esc(c.id) + '" value="' + esc(c.name) + '" maxlength="24"></td><td><input type="checkbox" style="min-height:0;width:22px;height:22px" data-cact="' + esc(c.id) + '"' + (c.active ? ' checked' : '') + '></td><td class="n"><button class="danger" data-cdel="' + esc(c.id) + '">Remove</button></td></tr>';
     }).join('') + '</tbody></table></div><form class="row" id="addcrew"><div style="flex:1"><label for="newcrew">Add crew member</label><input id="newcrew" maxlength="24" placeholder="Nickname"></div><button type="submit">Add</button></form></div>';
     h += '<div class="panel"><h3>Backup and import</h3><p>' + (state.lastExport ? 'Last backup: ' + esc(new Date(state.lastExport).toISOString().slice(0, 16).replace('T', ' ')) + 'Z' : 'No backup yet.') + '</p>' +
-      '<div class="row"><button data-act="exportjson">Export backup (JSON)</button><button class="ghost" data-act="exportcsv">Export log (CSV for Excel)</button></div>' +
-      '<label for="importfile">Import a JSON backup or a CSV file</label><input type="file" id="importfile" accept=".json,.csv,application/json,text/csv">' +
+      '<div class="row"><button data-act="backupsave">Back up now (JSON)</button><button class="ghost" data-act="backupshare">Share backup</button><button class="ghost" data-act="exportcsv">Export log (CSV for Excel)</button></div>' +
+      '<p class="muted" style="font-size:14px">Back up now saves to the phone\'s Downloads folder. Share backup sends a copy to Google Drive, OneDrive or email, which survives losing the phone. You are reminded weekly.</p>' +
+      '<label for="importfile">Import a backup (.json or shared .txt) or a CSV file</label><input type="file" id="importfile" accept=".json,.txt,.csv,application/json,text/plain,text/csv">' +
       '<p class="muted" style="font-size:14px">CSV log: <code>date,crew,hours,note</code> (date as YYYY-MM-DD or YYYY-DDD). CSV history totals: <code>asof,crew,7day,30day,90day</code>. New nicknames are added to the crew list.</p>' +
       (ui.importPreview ? importPreviewHtml() : '') +
       (ui.exportText ? '<details><summary>Backup text (if the download did not start, copy this into a file)</summary><textarea readonly>' + esc(ui.exportText) + '</textarea></details>' : '') + '</div>';
@@ -653,7 +684,8 @@
     if (a === 'repcsv') { repCsv(); toast('Report exported'); return; }
     if (a === 'repprint') { try { window.print(); } catch (err) { toast('Printing is not available here'); } return; }
     if (a === 'logcancel') { ui.logEdit = null; ui.logDraft = null; return render(); }
-    if (a === 'exportjson') { state.lastExport = Date.now(); save(); download('flight-hours-backup-' + todayZ() + '.json', JSON.stringify(state, null, 1), 'application/json'); return render(); }
+    if (a === 'exportjson' || a === 'backupsave') { backupSave(); return; }
+    if (a === 'backupshare') { backupShare(); return; }
     if (a === 'exportcsv') { exportCsv(); return render(); }
     if (a === 'imcancel') { ui.importPreview = null; return render(); }
     if (a === 'impreplace') { state = ui.importPreview.data; state.started = true; ui.importPreview = null; save(); toast('Backup restored'); return render(); }
