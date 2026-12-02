@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var R = window.FHRules;
-  var APP_VERSION = '1.7.1';
+  var APP_VERSION = '1.7.2';
   var HOUR = 3600000, DAY = 24 * HOUR;
   var view = document.getElementById('view');
   var state = null;
@@ -198,6 +198,8 @@
   }
   var LEVEL = { ok: 'Clear', warn: 'Caution', over: 'Over max' };
   function renderStatus() {
+    // Anyone with crew or log data is past setup, however they got there.
+    if (!state.started && (state.crew.length || state.log.length)) { state.started = true; save(); }
     if (!state.started) return renderWelcome();
     var h = '';
     if (state.sample) h += '<div class="banner">Sample data from the workbook is loaded. Erase it in Settings before real use.</div>';
