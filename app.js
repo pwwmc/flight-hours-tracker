@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var R = window.FHRules;
-  var APP_VERSION = '1.3';
+  var APP_VERSION = '1.4';
   var HOUR = 3600000, DAY = 24 * HOUR;
   var view = document.getElementById('view');
   var state = null;
@@ -191,6 +191,7 @@
   }
   function renderWelcome() {
     return '<h2>Set up</h2><p class="sub">Data stays on this device. Nothing is sent anywhere.</p>' +
+      '<div class="panel"><h3>New here?</h3><p>Read the short guide first.</p><button class="ghost" data-go="guide">Open the Guide</button></div>' +
       '<div class="panel"><h3>Start empty</h3><p>Add crew nicknames, set your GMT offset and limits, then log hours or import history.</p><button data-act="start">Start and open Settings</button></div>' +
       '<div class="panel"><h3>Try with sample data</h3><p>Loads the five crew and hours from the draft workbook so you can explore. Erase it before real use.</p><button class="ghost" data-act="sample">Load sample data</button></div>' +
       '<div class="panel"><h3>Restore a backup</h3><p>Import a JSON backup exported from this app.</p><button class="ghost" data-go="settings">Go to Import</button></div>';
@@ -531,12 +532,18 @@
     download('report-' + ui.rep.type + '-' + todayZ() + '.csv', lines.join('\r\n'), 'text/csv');
   }
 
+  /* ---------- Guide ---------- */
+  function renderGuide() {
+    return (window.FHGuide || '<p>Guide not available.</p>').replace(/<\/section>/g, '<a href="#" class="totop" data-guide="top">Back to contents</a></section>');
+  }
+
   /* ---------- rendering and events ---------- */
   function render() {
     julSetters = {};
-    var fn = { status: renderStatus, mission: renderMission, log: renderLog, avail: renderAvail, reports: renderReports, settings: renderSettings }[ui.tab];
+    var fn = { status: renderStatus, mission: renderMission, log: renderLog, avail: renderAvail, reports: renderReports, settings: renderSettings, guide: renderGuide }[ui.tab];
     view.innerHTML = fn();
     document.querySelectorAll('#tabs button').forEach(function (b) { if (b.dataset.tab === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    var gb = document.getElementById('guidebtn'); if (ui.tab === 'guide') gb.setAttribute('aria-current', 'page'); else gb.removeAttribute('aria-current');
     tick();
   }
   function go(tab) { ui.tab = tab; render(); window.scrollTo(0, 0); }
@@ -546,11 +553,18 @@
   }
   setInterval(tick, 15000);
 
+  document.getElementById('guidebtn').addEventListener('click', function () { go('guide'); });
   document.getElementById('tabs').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) go(b.dataset.tab); });
 
   view.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-go],[data-act],[data-edit],[data-del],[data-cdel],[data-jul-now],[data-rep]');
+    var t = e.target.closest('[data-go],[data-act],[data-edit],[data-del],[data-cdel],[data-jul-now],[data-rep],[data-guide]');
     if (!t) return;
+    if (t.dataset.guide) {
+      e.preventDefault();
+      var target = t.dataset.guide === 'top' ? document.querySelector('.toc') : document.getElementById(t.dataset.guide);
+      if (target) target.scrollIntoView({ block: 'start' });
+      return;
+    }
     if (t.dataset.rep) { ui.rep.type = t.dataset.rep; return render(); }
     if (t.dataset.go) { e.preventDefault(); return go(t.dataset.go); }
     if (t.dataset.julNow) {

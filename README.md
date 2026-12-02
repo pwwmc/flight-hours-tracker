@@ -8,6 +8,7 @@ Offline phone app (PWA) for tracking crew flying hours against 7/30/90-day limit
 | `index.html` | Page layout and styles |
 | `app.js` | Screens, storage (IndexedDB), import/export |
 | `rules.js` | Calculation engine (time conversion, rest, rolling totals, availability) |
+| `guide.js` | In-app Guide text (plain HTML) |
 | `tests.js`, `tests.html` | Worked examples; open `tests.html` to see pass/fail |
 | `sw.js` | Offline cache. Bump `VERSION` after any change so phones update |
 | `manifest.webmanifest`, `icon*` | Home-screen install |
