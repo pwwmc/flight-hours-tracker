@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var R = window.FHRules;
-  var APP_VERSION = '1.4';
+  var APP_VERSION = '1.5';
   var HOUR = 3600000, DAY = 24 * HOUR;
   var view = document.getElementById('view');
   var state = null;
@@ -146,7 +146,7 @@
   /* ---------- two-tap confirm ---------- */
   function armed(btn) {
     if (btn.dataset.armed) return true;
-    btn.dataset.armed = '1'; btn.dataset.label = btn.textContent; btn.textContent = 'Tap again to confirm';
+    btn.dataset.armed = '1'; btn.dataset.label = btn.textContent; btn.textContent = btn.dataset.dup ? 'Tap again to keep both' : 'Tap again to confirm';
     setTimeout(function () { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = btn.dataset.label; } }, 4000);
     return false;
   }
@@ -241,10 +241,31 @@
           : R.planCheck(state.log, state.baselines, id, day, m.totalFlightHours, S());
         return '<tr><td>' + esc(crewName(id)) + '</td><td><span class="badge ' + pc.level + '">' + LEVEL[pc.level] + '</span> ' + esc(pc.messages.join('; ')) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
-      h += ms.posted ? '<p class="muted">Posted to the log.</p>' : (ms.crew.length ? '<button data-act="post">Post ' + m.totalFlightHours.toFixed(1) + ' h to log</button>' : '');
+      var prior = ms.postedLogId && state.log.some(function (x) { return x.id === ms.postedLogId; });
+      if (ms.posted) h += '<p class="muted">Posted to the log.</p>';
+      else if (ms.crew.length) {
+        var pd = findDupes(day, ms.crew, prior ? ms.postedLogId : null);
+        if (pd.length) h += '<p class="warn-t" id="postwarn">' + esc(dupMsg(pd, day)) + '</p>';
+        h += '<button data-act="post"' + (pd.length ? ' data-dup="1"' : '') + '>' + (prior ? 'Update log entry to ' : 'Post ') + m.totalFlightHours.toFixed(1) + ' h' + (prior ? '' : ' to log') + '</button>';
+        if (prior) h += '<p class="muted" style="font-size:14px">This mission was already posted. Updating replaces that entry instead of adding a second one.</p>';
+      }
       h += '</div>';
     }
     return h;
+  }
+
+  /* ---------- duplicate check ---------- */
+  // Existing log hours on the same Zulu day for any of these crew (ignoring excludeId).
+  function findDupes(date, crewIds, excludeId) {
+    var out = [];
+    state.log.forEach(function (e) {
+      if (e.id === excludeId || e.date !== date) return;
+      e.crew.forEach(function (id) { if (crewIds.indexOf(id) >= 0) out.push(crewName(id) + ' already has ' + Number(e.hours).toFixed(1) + ' h'); });
+    });
+    return out;
+  }
+  function dupMsg(list, date) {
+    return 'Possible duplicate on ' + julOfIso(date) + 'Z: ' + list.slice(0, 4).join('; ') + (list.length > 4 ? '; and ' + (list.length - 4) + ' more' : '') + '. Check the Log. Tap again to keep both.';
   }
 
   /* ---------- Flight log ---------- */
@@ -598,12 +619,24 @@
     if (a === 'rmleg') { state.mission.legs.pop(); state.mission.posted = false; save(); return render(); }
     if (a === 'clearmission') { if (!armed(t)) return; state.mission = { legs: [{ dep: null, arr: null }], crew: [] }; save(); return render(); }
     if (a === 'post') {
-      var m = R.computeMission(state.mission, S());
-      var logId = uid();
-      state.log.push({ id: logId, date: R.localDateOf(state.mission.legs[0].dep, 0), hours: m.totalFlightHours, crew: state.mission.crew.slice(), note: 'Mission ' + R.formatZulu(state.mission.legs[0].dep), source: 'mission' });
-      state.missions.push({ id: uid(), logId: logId, postedAt: Date.now(), takeoff: state.mission.legs[0].dep, show: m.show, legs: JSON.parse(JSON.stringify(state.mission.legs)),
-        crew: state.mission.crew.slice(), totalFlightHours: m.totalFlightHours, lastArrival: m.lastArrival, restEnd: m.restEnd });
-      state.mission.posted = true; save(); toast(m.totalFlightHours.toFixed(1) + ' h added to the log'); return render();
+      if (t.dataset.dup && !armed(t)) return;
+      var m = R.computeMission(state.mission, S()), ms = state.mission;
+      var entry = { date: R.localDateOf(ms.legs[0].dep, 0), hours: m.totalFlightHours, crew: ms.crew.slice(), note: 'Mission ' + R.formatZulu(ms.legs[0].dep), source: 'mission' };
+      var rec = { postedAt: Date.now(), takeoff: ms.legs[0].dep, show: m.show, legs: JSON.parse(JSON.stringify(ms.legs)), crew: ms.crew.slice(), totalFlightHours: m.totalFlightHours, lastArrival: m.lastArrival, restEnd: m.restEnd };
+      var old = ms.postedLogId ? state.log.filter(function (x) { return x.id === ms.postedLogId; })[0] : null;
+      if (old) {
+        Object.assign(old, entry);
+        var mr = state.missions.filter(function (x) { return x.logId === old.id; })[0];
+        if (mr) Object.assign(mr, rec); else state.missions.push(Object.assign({ id: uid(), logId: old.id }, rec));
+        toast('Log entry updated to ' + m.totalFlightHours.toFixed(1) + ' h');
+      } else {
+        var logId = uid();
+        state.log.push(Object.assign({ id: logId }, entry));
+        state.missions.push(Object.assign({ id: uid(), logId: logId }, rec));
+        ms.postedLogId = logId;
+        toast(m.totalFlightHours.toFixed(1) + ' h added to the log');
+      }
+      ms.posted = true; save(); return render();
     }
     if (a === 'repcsv') { repCsv(); toast('Report exported'); return; }
     if (a === 'repprint') { try { window.print(); } catch (err) { toast('Printing is not available here'); } return; }
@@ -647,7 +680,7 @@
     }
     if (t.dataset.lim) { if (t.value !== '' && isFinite(t.value)) { S().limits[+t.dataset.lim][t.dataset.k] = Number(t.value); save(); } return; }
     if (t.dataset.cname) { var c = crewById(t.dataset.cname); c.name = t.value.trim() || c.name; save(); return; }
-    if (t.id === 'loghrs') ui.logDraft.hours = t.value;
+    if (t.id === 'loghrs') { ui.logDraft.hours = t.value; ui.logDupSig = null; }
     if (t.id === 'lognote') ui.logDraft.note = t.value;
     if (t.id === 'avh') { ui.availHours = t.value; var o = document.getElementById('avail-out'); if (o) o.innerHTML = availOut(); }
   });
@@ -665,6 +698,13 @@
       if (!d.date) return (err.textContent = 'Enter a valid Zulu day.');
       if (!(d.hours !== '' && hrs > 0 && hrs <= 24)) return (err.textContent = 'Hours must be more than 0 and at most 24.');
       if (!d.crew.length) return (err.textContent = 'Select at least one crew member.');
+      var dupes = findDupes(d.date, d.crew, ui.logEdit), sig = [d.date, hrs, d.crew.slice().sort().join('+')].join('|');
+      if (dupes.length && ui.logDupSig !== sig) {
+        ui.logDupSig = sig; err.className = 'warn-t'; err.textContent = dupMsg(dupes, d.date);
+        e.target.querySelector('button[type=submit]').textContent = ui.logEdit ? 'Save anyway' : 'Add anyway';
+        return;
+      }
+      ui.logDupSig = null;
       if (ui.logEdit) {
         var en = state.log.filter(function (x) { return x.id === ui.logEdit; })[0];
         en.date = d.date; en.hours = Math.round(hrs * 10) / 10; en.crew = d.crew.slice(); en.note = d.note; toast('Entry updated');

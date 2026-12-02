@@ -80,6 +80,7 @@ window.FHGuide = `
     <li>After the mission is flown, tap <b>Post … h to log</b>. Wait for the message <b>"Posted to the log"</b>. The hours then count in Status and Reports, and the mission is saved for the Mission record report.</li>
   </ol>
   <p>Leg times are checked: an arrival before its departure, or a departure before the previous arrival, is shown in red and the mission cannot be posted.</p>
+  <p>If you change a mission after posting it, the button becomes <b>Update log entry</b>. Tapping it replaces the earlier entry, so the hours are never counted twice. If other hours already exist that day for the same crew, you get the same <b>Possible duplicate</b> warning as on the Log tab.</p>
   <p>Tap <b>Clear mission</b> (tap twice to confirm) to start the next one. Clearing does not remove anything already posted.</p>
 </section>
 
@@ -92,6 +93,8 @@ window.FHGuide = `
     <li><b>Remove an entry:</b> tap <b>Delete</b> twice. Deleting a posted mission's entry also removes it from the Mission record report.</li>
     <li><b>Filter</b> the list to one crew member with the drop-down.</li>
   </ul>
+  <h4>Duplicate warning</h4>
+  <p>If a crew member already has hours on the same Zulu day, the app shows <b>Possible duplicate</b> in amber and the button changes to <b>Add anyway</b>. Check the list first. Tap again only if it really was a second sortie that day; otherwise leave it and nothing is added.</p>
 </section>
 
 <section class="panel guide" id="g-avail">
