@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var R = window.FHRules;
-  var APP_VERSION = '1.5';
+  var APP_VERSION = '1.6';
   var HOUR = 3600000, DAY = 24 * HOUR;
   var view = document.getElementById('view');
   var state = null;
@@ -22,8 +22,14 @@
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   function prettyIso(iso) { var d = new Date(isoToMs(iso)); return WD[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); }
-  function offLabel() { var o = off(); return 'UTC' + (o >= 0 ? '+' : '') + o; }
-  function fmtBoth(ms) { return '<span class="num">' + esc(R.formatZulu(ms)) + '</span> <small>' + esc(R.formatLocal(ms, off())) + '</small>'; }
+  function fmtOff(o) { var a = Math.abs(o), h = Math.floor(a), m = Math.round((a - h) * 60); return 'UTC' + (o < 0 ? '-' : '+') + h + (m ? ':' + String(m).padStart(2, '0') : ''); }
+  function offLabel() { return fmtOff(off()); }
+  // Per-leg station offsets (display only). Missing values fall back to the Settings offset.
+  function legOff(leg, k) { var v = leg && leg[k + 'Off']; return (v === undefined || v === null || v === '') ? off() : Number(v); }
+  function locTxt(ms, o) { return R.formatLocal(ms, o) + ' ' + fmtOff(o); }
+  var OFFSETS = (function () { var a = []; for (var x = -12; x <= 14; x += 0.5) a.push(x); return a.concat([5.75, 8.75, 12.75]).sort(function (p, q) { return p - q; }); })();
+  function lastArrOff(legs) { var o = off(); (legs || []).forEach(function (l) { if (l.arr != null) o = legOff(l, 'arr'); }); return o; }
+  function fmtBoth(ms, o) { if (o == null) o = off(); return '<span class="num">' + esc(R.formatZulu(ms)) + '</span> <small>' + esc(locTxt(ms, o)) + '</small>'; }
   function toast(msg) {
     var t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
     document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2600);
@@ -101,8 +107,8 @@
   /* ---------- Julian date/time field ---------- */
   // Renders year + day-of-year (+ HHMM Z) inputs with a live readout.
   var julSetters = {};
-  function jul(key, ms, withTime, onSet) {
-    julSetters[key] = { set: onSet, time: withTime, last: ms == null ? null : ms };
+  function jul(key, ms, withTime, onSet, offFn) {
+    julSetters[key] = { set: onSet, time: withTime, last: ms == null ? null : ms, offFn: offFn };
     var nowYear = new Date().getUTCFullYear();
     var p = ms != null ? R.utcParts(ms) : null;
     var yr = p ? p.year : nowYear;
@@ -116,13 +122,13 @@
       '<input class="doy" id="' + key + '-d" inputmode="numeric" maxlength="3" placeholder="DDD" aria-label="Day of year" value="' + doy + '">' +
       (withTime ? '<input class="hm" id="' + key + '-t" inputmode="numeric" maxlength="4" placeholder="HHMM" aria-label="Zulu time" value="' + hm + '"><span class="z">Z</span>' : '') +
       '<button type="button" class="ghost" data-jul-now="' + key + '">Now</button>' +
-      '<div class="read" id="' + key + '-r">' + julReadout(ms, withTime) + '</div></div>';
+      '<div class="read" id="' + key + '-r">' + julReadout(ms, withTime, offFn) + '</div></div>';
   }
-  function julReadout(ms, withTime) {
+  function julReadout(ms, withTime, offFn) {
     if (ms == null) return withTime ? 'Enter day of year and time' : 'Enter day of year';
-    var d = new Date(ms);
+    var d = new Date(ms), o = offFn ? offFn() : off();
     var z = WD[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
-    return withTime ? esc(z + ' · ' + R.formatZulu(ms) + ' = ' + R.formatLocal(ms, off()) + ' (' + offLabel() + ')') : esc(z);
+    return withTime ? esc(z + ' · ' + R.formatZulu(ms) + ' = ' + R.formatLocal(ms, o) + ' (' + fmtOff(o) + ')') : esc(z);
   }
   function readJul(box) {
     var key = box.getAttribute('data-jul'), cfg = julSetters[key];
@@ -136,7 +142,7 @@
       if (!/^\d{1,3}$/.test(d)) throw new Error('Day of year is 1 to ' + R.daysInYear(y));
       if (cfg.time && !/^\d{4}$/.test(t)) throw new Error('Time is 4 digits, e.g. 1300');
       var ms = R.julianToUtc(y, Number(d), t);
-      out.className = 'read'; out.innerHTML = julReadout(ms, cfg.time);
+      out.className = 'read'; out.innerHTML = julReadout(ms, cfg.time, cfg.offFn);
       fire(ms);
     } catch (e) { out.className = 'read err'; out.textContent = e.message; fire(null); }
   }
@@ -168,7 +174,7 @@
     if (due) h += '<div class="banner">' + (state.lastExport ? 'Last backup was ' + Math.floor((Date.now() - state.lastExport) / DAY) + ' days ago.' : 'No backup yet.') + ' Your data lives only on this device. <a href="#" data-go="settings">Export a backup</a>.</div>';
     var m = R.computeMission(state.mission, S());
     if (m.restEnd && m.lastArrival <= Date.now() && m.restEnd > Date.now()) {
-      h += '<div class="banner red"><b>Crew rest</b> ends ' + fmtBoth(m.restEnd) + ' · ' + fmtDur(m.restEnd - Date.now()) + ' remaining · ' + esc(state.mission.crew.map(crewName).join(', ') || 'no crew assigned') + '</div>';
+      h += '<div class="banner red"><b>Crew rest</b> ends ' + fmtBoth(m.restEnd, lastArrOff(state.mission.legs)) + ' · ' + fmtDur(m.restEnd - Date.now()) + ' remaining · ' + esc(state.mission.crew.map(crewName).join(', ') || 'no crew assigned') + '</div>';
     }
     h += '<h2>Crew status</h2><p class="sub">Rolling totals as of ' + esc(julOfIso(todayZ())) + 'Z (' + esc(prettyIso(todayZ())) + '). Limits: ' + esc(S().limitsSource || 'not set') + '; caution ' + S().warningBufferHours + ' h before max.</p>';
     var future = state.log.filter(function (e) { return e.date > todayZ(); });
@@ -200,15 +206,15 @@
   /* ---------- Mission planner ---------- */
   function renderMission() {
     var ms = state.mission, max = S().maxLegs;
-    var h = '<h2>Mission planner</h2><p class="sub">Enter Zulu times by day of year. Local times use ' + esc(offLabel()) + '.</p>';
+    var h = '<h2>Mission planner</h2><p class="sub">Enter Zulu times by day of year. Set each station\'s offset so local times are right; calculations always use Zulu.</p>';
     h += '<div class="panel"><h3>Crew on this mission</h3><div class="chips">' + (activeCrew().map(function (c) {
       return '<label><input type="checkbox" data-mcrew="' + esc(c.id) + '"' + (ms.crew.indexOf(c.id) >= 0 ? ' checked' : '') + '>' + esc(c.name) + '</label>';
     }).join('') || '<span class="muted">Add crew in Settings.</span>') + '</div></div>';
     h += '<div class="panel"><h3>Legs</h3>';
     ms.legs.forEach(function (leg, i) {
-      h += '<div class="leg"><h4>' + (i === 0 ? 'Leg 1 · Takeoff' : 'Leg ' + (i + 1)) + '</h4>' +
-        '<label for="dep' + i + '-d">Departure</label>' + jul('dep' + i, leg.dep, true, setLeg(i, 'dep')) +
-        '<label for="arr' + i + '-d">Arrival</label>' + jul('arr' + i, leg.arr, true, setLeg(i, 'arr')) + '</div>';
+      h += '<div class="leg"><h4>Leg ' + (i + 1) + (i === 0 ? ' (takeoff)' : '') + ' · ' + esc(fmtOff(legOff(leg, 'dep'))) + ' to ' + esc(fmtOff(legOff(leg, 'arr'))) + '</h4>' +
+        '<div class="row lbl"><label for="dep' + i + '-d">Departure</label>' + offSel(i, 'dep', leg) + '</div>' + jul('dep' + i, leg.dep, true, setLeg(i, 'dep'), function () { return legOff(state.mission.legs[i], 'dep'); }) +
+        '<div class="row lbl"><label for="arr' + i + '-d">Arrival</label>' + offSel(i, 'arr', leg) + '</div>' + jul('arr' + i, leg.arr, true, setLeg(i, 'arr'), function () { return legOff(state.mission.legs[i], 'arr'); }) + '</div>';
     });
     h += '<div class="row">' + (ms.legs.length < max ? '<button class="ghost" data-act="addleg">Add leg</button>' : '') +
       (ms.legs.length > 1 ? '<button class="ghost" data-act="rmleg">Remove last leg</button>' : '') +
@@ -216,19 +222,25 @@
     h += '<div id="mission-out">' + missionOut() + '</div>';
     return h;
   }
+  function offSel(i, k, leg) {
+    var cur = legOff(leg, k);
+    return '<select class="offsel" data-legoff="' + i + '|' + k + '" aria-label="Leg ' + (i + 1) + ' ' + (k === 'dep' ? 'departure' : 'arrival') + ' station offset">' +
+      OFFSETS.map(function (o) { return '<option value="' + o + '"' + (o === cur ? ' selected' : '') + '>' + fmtOff(o) + '</option>'; }).join('') + '</select>';
+  }
   function setLeg(i, k) { return function (v) { if (state.mission.legs[i][k] === v) return; state.mission.legs[i][k] = v; state.mission.posted = false; save(); var o = document.getElementById('mission-out'); if (o) o.innerHTML = missionOut(); }; }
   function missionOut() {
     var ms = state.mission, m = R.computeMission(ms, S());
     if (m.errors.length && m.alert == null) return '<div class="panel muted">Enter a takeoff time to see the timeline.</div>';
-    var rows = [['Alert', m.alert, ''], ['Show', m.show, 'Duty starts'], ['Stations', m.stations, ''], ['Takeoff', ms.legs[0].dep, 'Leg 1']];
+    var o0 = legOff(ms.legs[0], 'dep');
+    var rows = [['Alert', m.alert, '', o0], ['Show', m.show, 'Duty starts', o0], ['Stations', m.stations, '', o0], ['Takeoff', ms.legs[0].dep, 'Leg 1', o0]];
     m.legs.forEach(function (l, i) {
-      if (i > 0 && l.dep != null) rows.push(['Departure ' + (i + 1), l.dep, l.groundHoursBefore != null ? l.groundHoursBefore.toFixed(1) + ' h on the ground' : '']);
-      if (l.arr != null) rows.push(['Arrival ' + (i + 1), l.arr, l.flightHours != null ? l.flightHours.toFixed(1) + ' h flight' : '']);
+      if (i > 0 && l.dep != null) rows.push(['Departure ' + (i + 1), l.dep, l.groundHoursBefore != null ? l.groundHoursBefore.toFixed(1) + ' h on the ground' : '', legOff(ms.legs[i], 'dep')]);
+      if (l.arr != null) rows.push(['Arrival ' + (i + 1), l.arr, l.flightHours != null ? l.flightHours.toFixed(1) + ' h flight' : '', legOff(ms.legs[i], 'arr')]);
     });
     var h = '<div class="panel"><h3>Timeline</h3><ul class="timeline">' + rows.map(function (r) {
-      return '<li><div class="t">' + esc(R.formatZulu(r[1])) + '<small>' + esc(R.formatLocal(r[1], off())) + '</small></div><div class="what"><b>' + esc(r[0]) + '</b><small>' + esc(r[2]) + '</small></div></li>';
+      return '<li><div class="t">' + esc(R.formatZulu(r[1])) + '<small>' + esc(locTxt(r[1], r[3])) + '</small></div><div class="what"><b>' + esc(r[0]) + '</b><small>' + esc(r[2]) + '</small></div></li>';
     }).join('');
-    if (m.restEnd) h += '<li class="rest"><div class="t">' + esc(R.formatZulu(m.restEnd)) + '<small>' + esc(R.formatLocal(m.restEnd, off())) + '</small></div><div class="what"><b>Crew rest ends</b><small>' + S().crewRestHours + ' h after last arrival</small></div></li>';
+    if (m.restEnd) h += '<li class="rest"><div class="t">' + esc(R.formatZulu(m.restEnd)) + '<small>' + esc(locTxt(m.restEnd, lastArrOff(ms.legs))) + '</small></div><div class="what"><b>Crew rest ends</b><small>' + S().crewRestHours + ' h after last arrival, local time at last arrival station</small></div></li>';
     h += '</ul>';
     if (m.errors.length) h += '<p class="err">' + m.errors.map(esc).join('<br>') + '</p>';
     h += '<p><b>Total flight time: ' + m.totalFlightHours.toFixed(1) + ' h</b></p></div>';
@@ -319,8 +331,8 @@
   function renderSettings() {
     var s = S();
     var h = '<h2>Settings</h2><p class="sub">Changes save automatically on this device.</p>';
-    h += '<div class="panel"><h3>Time</h3><div class="row">' + num('gmtOffsetHours', 'GMT offset (local = Z + offset)', s.gmtOffsetHours, '0.5', 'h') + '</div>' +
-      '<p class="muted" style="font-size:14px">Update this when you change time zones or for daylight saving.</p></div>';
+    h += '<div class="panel"><h3>Time</h3><div class="row">' + num('gmtOffsetHours', 'Default GMT offset (clock and new missions)', s.gmtOffsetHours, '0.25', 'h') + '</div>' +
+      '<p class="muted" style="font-size:14px">Local = Zulu + offset. Each mission leg has its own station offsets on the Mission screen. Update this default when you change time zones or for daylight saving.</p></div>';
     h += '<div class="panel"><h3>Mission timing</h3><div class="row">' + num('alertLeadMin', 'Alert before takeoff', s.alertLeadMin, '5', 'min') + num('showLeadMin', 'Show before takeoff', s.showLeadMin, '5', 'min') +
       num('stationsLeadMin', 'Stations before takeoff', s.stationsLeadMin, '5', 'min') + num('crewRestHours', 'Crew rest after last arrival', s.crewRestHours, '0.5', 'h') + num('maxLegs', 'Max legs', s.maxLegs, '1', '') + '</div></div>';
     h += '<div class="panel"><h3>Flying hour limits</h3><div class="scroll"><table><thead><tr><th>Window (days)</th><th>Max hours</th><th>Caution at</th></tr></thead><tbody>' + s.limits.map(function (l, i) {
@@ -522,9 +534,9 @@
         if (st.level === 'over' || (st.level === 'warn' && worst === 'ok')) worst = st.level;
         return crewName(id) + (st.level === 'ok' ? '' : ' (' + lvlWord(st.level).toLowerCase() + ')');
       }).join(', ');
-      d.rows.push({ level: worst, cells: [R.formatZulu(m.takeoff), R.formatZulu(m.show), String(m.legs.length), m.totalFlightHours.toFixed(1), m.lastArrival ? R.formatZulu(m.lastArrival) : '', m.restEnd ? R.formatZulu(m.restEnd) : '', crewTxt, lvlWord(worst)] });
+      d.rows.push({ level: worst, cells: [R.formatZulu(m.takeoff), R.formatZulu(m.show), String(m.legs.length), m.totalFlightHours.toFixed(1), m.lastArrival ? R.formatZulu(m.lastArrival) : '', m.restEnd ? R.formatZulu(m.restEnd) + ' (' + locTxt(m.restEnd, lastArrOff(m.legs)) + ')' : '', crewTxt, lvlWord(worst)] });
     });
-    d.foot = list.length + ' mission' + (list.length === 1 ? '' : 's') + ', ' + list.reduce(function (t, m) { return t + m.totalFlightHours; }, 0).toFixed(1) + ' flight hours. Times are Zulu; local is ' + offLabel() + '.';
+    d.foot = list.length + ' mission' + (list.length === 1 ? '' : 's') + ', ' + list.reduce(function (t, m) { return t + m.totalFlightHours; }, 0).toFixed(1) + ' flight hours. Times are Zulu; crew rest end also shows local time at the last arrival station.';
     d.note = 'Only missions posted from the Mission screen are recorded here. Hours entered on the Log screen appear in Flight history.';
     flagsToAttention();
     return d;
@@ -615,9 +627,9 @@
     if (a === 'start') { state.started = true; save(); return go('settings'); }
     if (a === 'sample') { if (state.started && !armed(t)) return; state = sampleState(); save(); toast('Sample data loaded'); return go('status'); }
     if (a === 'erase') { if (!armed(t)) return; state = blank(); save(); toast('All data erased'); return go('status'); }
-    if (a === 'addleg') { state.mission.legs.push({ dep: null, arr: null }); state.mission.posted = false; save(); return render(); }
+    if (a === 'addleg') { var pl = state.mission.legs[state.mission.legs.length - 1], po = legOff(pl, 'arr'); state.mission.legs.push({ dep: null, arr: null, depOff: po, arrOff: po }); state.mission.posted = false; save(); return render(); }
     if (a === 'rmleg') { state.mission.legs.pop(); state.mission.posted = false; save(); return render(); }
-    if (a === 'clearmission') { if (!armed(t)) return; state.mission = { legs: [{ dep: null, arr: null }], crew: [] }; save(); return render(); }
+    if (a === 'clearmission') { if (!armed(t)) return; state.mission = { legs: [{ dep: null, arr: null, depOff: off(), arrOff: off() }], crew: [] }; save(); return render(); }
     if (a === 'post') {
       if (t.dataset.dup && !armed(t)) return;
       var m = R.computeMission(state.mission, S()), ms = state.mission;
@@ -658,6 +670,14 @@
     if (t.dataset.lcrew) {
       var lc = ui.logDraft.crew, j = lc.indexOf(t.dataset.lcrew);
       if (t.checked && j < 0) lc.push(t.dataset.lcrew); if (!t.checked && j >= 0) lc.splice(j, 1); return;
+    }
+    if (t.dataset.legoff) {
+      var pr = t.dataset.legoff.split('|'), li = +pr[0], lk = pr[1], legs = state.mission.legs, nv = Number(t.value), old = legOff(legs[li], lk);
+      legs[li][lk + 'Off'] = nv;
+      // Carry forward: a new arrival station is the next leg's departure station.
+      if (lk === 'arr' && legs[li + 1] && legOff(legs[li + 1], 'dep') === old) legs[li + 1].depOff = nv;
+      if (lk === 'dep' && legs[li].arr == null && legOff(legs[li], 'arr') === old) legs[li].arrOff = nv;
+      state.mission.posted = false; save(); return render();
     }
     if (t.id === 'logfilter') { ui.logFilter = t.value; return render(); }
     if (t.id === 'repcrew') { ui.rep.crew = t.value; return refreshRep(); }

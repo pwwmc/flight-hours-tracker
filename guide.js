@@ -42,7 +42,8 @@ window.FHGuide = `
 <section class="panel guide" id="g-concepts">
   <h3>2. Key ideas</h3>
   <h4>Zulu and local time</h4>
-  <p>All times are entered and stored in Zulu (UTC). Local time is shown beside them using the GMT offset in Settings. The top bar always shows the current Zulu time and your local time.</p>
+  <p>All times are entered and stored in Zulu (UTC), and <b>every calculation uses Zulu</b>: flight hours, crew rest and the 7/30/90-day totals. Local times are for reading only.</p>
+  <p>On the Mission screen each leg has its own departure and arrival <b>station offset</b>, so a US to Australia leg shows Show time in US local time and crew rest end in Australian local time. Every local time carries its label, for example <b>UTC+10</b>. The top bar clock uses the default offset in Settings.</p>
   <h4>Julian (day-of-year) entry</h4>
   <p>Dates are entered as the year, the 3-digit day of the year, and for times a 4-digit Zulu time. Example: <b>2026 · 023 · 1300 Z</b> is 23 Jan 2026 at 1300Z. The calendar date and local time appear under the boxes as you type, so you can check it. Tap <b>Now</b> to fill in the current Zulu day and time.</p>
   <h4>Rolling windows</h4>
@@ -74,6 +75,7 @@ window.FHGuide = `
   <ol>
     <li><b>Select the crew</b> flying the mission.</li>
     <li><b>Enter Leg 1:</b> departure (takeoff) and arrival, each as day of year and Zulu time.</li>
+    <li><b>Set the station offsets</b> beside Departure and Arrival (for example UTC-5 for the US East Coast in winter, UTC+10 for Brisbane). Pick the offset in effect that day, including daylight saving. Each new leg starts with the previous arrival's offset, and the leg header shows both, for example <b>Leg 2 · UTC+10 to UTC-5</b>, so a missed change stands out.</li>
     <li>For more stops, tap <b>Add leg</b> (up to the maximum set in Settings, default 4).</li>
     <li>Read the <b>Timeline</b>: Alert, Show, Stations, each departure and arrival, ground time between legs, flight time per leg, and <b>Crew rest ends</b> (in red). Zulu is large; local is underneath.</li>
     <li>Check the <b>Limit check</b>. It shows each crew member's status if they fly this mission.</li>
@@ -124,7 +126,7 @@ window.FHGuide = `
 <section class="panel guide" id="g-settings">
   <h3>8. Settings</h3>
   <ul>
-    <li><b>Time:</b> GMT offset. Change it when you move time zones or when daylight saving starts or ends. The app does not change it for you.</li>
+    <li><b>Time:</b> default GMT offset, used for the top-bar clock and as the starting offset for new missions. Change it when you move time zones or when daylight saving starts or ends. The app does not change it for you.</li>
     <li><b>Mission timing:</b> minutes before takeoff for Alert (default 225), Show (60) and Stations (45); crew rest hours after last arrival (16.5); maximum legs (4).</li>
     <li><b>Flying hour limits:</b> the window length in days and maximum hours for each window, the caution buffer, and a note of where the limits come from. Update these when guidance changes.</li>
     <li><b>Crew:</b> rename, mark inactive (hidden from Status and planning but history kept), or remove (tap twice; this also deletes their hours).</li>
@@ -155,7 +157,7 @@ window.FHGuide = `
   <ul>
     <li><b>Getting updates:</b> open the app while online. When a new version is ready the app reloads itself. If not, swipe it closed from recent apps and reopen. The version is shown at the bottom of Settings.</li>
     <li><b>Totals look wrong:</b> check the Log tab for the entry, its Zulu day and the crew selected. Entries dated after today do not count yet.</li>
-    <li><b>Local times look wrong:</b> check the GMT offset in Settings.</li>
+    <li><b>Local times look wrong:</b> on a mission, check each leg's station offsets (and daylight saving). Elsewhere, check the default offset in Settings. Zulu times are always right.</li>
     <li><b>A download does nothing:</b> under Backup and import, open "Backup text" and copy it into a file.</li>
     <li><b>Never clear the app's storage</b> in phone settings unless you have a backup; it erases all data.</li>
   </ul>
