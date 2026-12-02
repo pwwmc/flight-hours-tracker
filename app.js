@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var R = window.FHRules;
-  var APP_VERSION = '1.8';
+  var APP_VERSION = '1.9';
   var HOUR = 3600000, DAY = 24 * HOUR;
   var view = document.getElementById('view');
   var state = null;

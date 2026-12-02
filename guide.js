@@ -15,6 +15,7 @@ window.FHGuide = `
     <li><a href="#" data-guide="g-reports">Reports</a></li>
     <li><a href="#" data-guide="g-settings">Settings: time, limits and crew</a></li>
     <li><a href="#" data-guide="g-data">Backup, import and export</a></li>
+    <li><a href="#" data-guide="g-share">Sharing data with your crew lead</a></li>
     <li><a href="#" data-guide="g-updates">Updates and troubleshooting</a></li>
     <li><a href="#" data-guide="g-limits">Limits of this app</a></li>
   </ol>
@@ -145,7 +146,7 @@ window.FHGuide = `
   </ul>
   <p>The Status screen shows when you last backed up and reminds you after 7 days. Phones do not allow apps like this to back up silently, so each backup takes one tap.</p>
   <h4>Restore or move to a new phone</h4>
-  <p>Install the app on the new phone, then <b>Settings &gt; Backup and import</b>, choose the backup file (.json or the shared .txt). and tap <b>Replace all data</b>. Restoring <b>replaces</b> everything on that phone.</p>
+  <p>Install the app on the new phone, then <b>Settings &gt; Backup and import</b>, choose the backup file (.json or the shared .txt) and tap <b>Replace all data</b>. Restoring <b>replaces</b> everything on that phone.</p>
   <h4>Import history from Excel (CSV)</h4>
   <p>Save a sheet as CSV with one of these header rows. Imports <b>add</b> to your data; exact duplicates are skipped and new nicknames are added to the crew list.</p>
   <table class="gtable"><thead><tr><th>Type</th><th>Header row</th><th>Example row</th></tr></thead><tbody>
@@ -157,8 +158,20 @@ window.FHGuide = `
   <p><b>Export log (CSV for Excel)</b> gives one row per crew member per entry.</p>
 </section>
 
+<section class="panel guide" id="g-share">
+  <h3>10. Sharing data with your crew lead</h3>
+  <p>Each phone's copy of the app is separate. Nothing is shared or synced; your hours are only on your phone until you send them. To combine a crew's hours on one phone (usually the crew lead's):</p>
+  <ol>
+    <li><b>Agree on nicknames first.</b> Everyone must use exactly the same nickname for each person (for example <b>Viper</b> on every phone). Imports match crew by nickname, ignoring capitals. A different spelling, such as <b>Viper2</b>, is treated as a new person and their hours are split.</li>
+    <li><b>Members send the CSV, not the backup.</b> In <b>Settings &gt; Backup and import</b>, tap <b>Export log (CSV for Excel)</b>, then send the file from Downloads by email or text. Do <b>not</b> send the JSON backup: importing a backup <b>replaces everything</b> on the lead's phone.</li>
+    <li><b>The lead imports each CSV.</b> In <b>Settings &gt; Backup and import</b>, choose the file, check the summary (row count and any new crew names), and tap <b>Add to my data</b>. Repeat for each member's file.</li>
+  </ol>
+  <p>Importing only <b>adds</b> hours. An entry already on the lead's phone with the same crew member, Zulu day and hours is skipped, so re-importing a file is safe. If the same flight was logged with different hours on two phones, both are kept: check the Log tab and delete the wrong one.</p>
+  <p class="muted">Only flight hours transfer. Missions, crew rest and settings stay on each phone. If the summary lists a new crew name you did not expect, tap <b>Cancel</b> and fix the nickname first.</p>
+</section>
+
 <section class="panel guide" id="g-updates">
-  <h3>10. Updates and troubleshooting</h3>
+  <h3>11. Updates and troubleshooting</h3>
   <ul>
     <li><b>Getting updates:</b> open the app while online. When a new version is ready the app reloads itself. If not, swipe it closed from recent apps and reopen. The version is shown at the bottom of Settings.</li>
     <li><b>Totals look wrong:</b> check the Log tab for the entry, its Zulu day and the crew selected. Entries dated after today do not count yet.</li>
@@ -169,11 +182,11 @@ window.FHGuide = `
 </section>
 
 <section class="panel guide" id="g-limits">
-  <h3>11. Limits of this app</h3>
+  <h3>12. Limits of this app</h3>
   <ul>
     <li>A planning aid only. Official flight records and AFMAN 11-202 guidance govern.</li>
     <li>Duty-day limits are not tracked.</li>
-    <li>One person per phone; there is no sharing or sync between phones.</li>
+    <li>One person per phone; there is no automatic sync between phones. To combine crew hours, see <a href="#" data-guide="g-share">Sharing data with your crew lead</a>.</li>
   </ul>
 </section>
 `;
